@@ -147,7 +147,14 @@ def variables_hogar(per: pd.DataFrame, hog: pd.DataFrame) -> pd.DataFrame:
         "ANALFABET": g["_analf10"].mean(),
         "EDA": g["_edad"].mean(),   # edad media de todos los miembros (predictor viejo)
     })
-    jefe = p[p["CH03"] == 1].set_index(K)
+    # ----------------------------------------------------------------
+    # Jefe de hogar: algunos trimestres (p. ej. 2012T2) traen hogares con
+    # más de un CH03 = 1. En esos casos las variables del jefe quedan NaN
+    # (no se elige uno arbitrariamente) y se cuentan en N_JEFES.
+    # ----------------------------------------------------------------
+    jefes = p[p["CH03"] == 1]
+    out["N_JEFES"] = jefes.groupby(K).size().reindex(out.index, fill_value=0)
+    jefe = jefes.drop_duplicates(K, keep=False).set_index(K)
     out["JEFE_MUJER"] = (jefe["CH04"] == 2).astype(float)
     out["JEFE_EDAD"] = jefe["CH06"].astype(float)
 

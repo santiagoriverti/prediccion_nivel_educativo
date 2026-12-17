@@ -180,6 +180,9 @@ def _registrar_conteos(per: pd.DataFrame, base: pd.DataFrame, p: Parametros, reg
     ini = int(((base["N_NINOS"] > 0) & (base["NINOS_INCOMPLETO"] == 1)).sum())
     reg.conteo("hogares_ninos_incompletos", ini,
                "Hogares con algún chico sin dato de trayectoria (excluidos en la especificación principal)")
+    if "N_JEFES" in base.columns:
+        reg.conteo("hogares_sin_un_unico_jefe", int((base["N_JEFES"] != 1).sum()),
+                   "Hogares con 0 o más de un CH03 = 1 (variables del jefe = NaN)")
     reg.conteo("hogares_legacy_incompletos", int(base["LEG_INCOMPLETO"].sum()),
                "Hogares con algún miembro de 2+ años sin dato (NE_legacy, excluidos en la principal)")
     mp = int(base["MUESTRA_PRINCIPAL"].sum())
