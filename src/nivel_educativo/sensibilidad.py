@@ -183,3 +183,65 @@ def parametros(ind: pd.DataFrame, hog: pd.DataFrame, base_principal: pd.DataFram
             if k != "Scenario":
                 esc[f"sens_{clave}_{k.lower().replace(' ', '_').replace('(%)', 'pct').replace(',', '').replace('<', 'lt').replace('.', '')}"] = val
     return pd.DataFrame(filas).set_index("Scenario"), esc
+
+
+# ============================================================
+# Agregados v2: sensibilidad de los cortes de cohorte
+# ============================================================
+def _cortes(k: int) -> str:
+    """Descripción de los cortes de nacimiento desplazados k años."""
+    n = config.NORMAS_COHORTE
+    return (f"<={n[0][1] + k}: {n[0][2]}y; {n[1][0] + k}-{n[1][1] + k}: {n[1][2]}y; "
+            f">={n[2][0] + k}: {n[2][2]}y")
+
+
+def cortes_cohorte(ind: pd.DataFrame, hog: pd.DataFrame, base_principal: pd.DataFrame,
+                   desplazamientos=None, reg=None) -> tuple[pd.DataFrame, dict]:
+    """
+    Recalcula IEA_COH_MEDIA desplazando todos los cortes de año de nacimiento k años
+    (k en config.DESPLAZAMIENTOS_COHORTE). Compara con la cohorte base (k = 0) y con el
+    IEA principal. La norma fija no depende de los cortes: se afirma que el IEA principal
+    y la muestra analítica no cambian.
+    """
+    from . import descriptivos
+    desplazamientos = desplazamientos or config.DESPLAZAMIENTOS_COHORTE
+    bp = base_principal.set_index(K)
+    mp = bp[bp["MUESTRA_PRINCIPAL"] == 1]
+    filas, esc = [], {}
+    for k in desplazamientos:
+        p = replace(config.PARAMETROS, desplazamiento_cohorte=k)
+        b, per, _ = construccion.construir_bases(ind, hog, p, reg=None, ya_preparadas=True)
+        b = b.set_index(K)
+        m = b[b["MUESTRA_PRINCIPAL"] == 1]
+        # --- Asserts: la norma fija y la muestra no dependen de los cortes ---
+        ok_muestra = m.index.equals(mp.index)
+        ok_iea = ok_muestra and np.allclose(m["IEA"], mp["IEA"], equal_nan=True)
+        if reg is not None:
+            reg.afirmar(ok_muestra, f"Cohorte desplazada {k:+d}: la muestra principal no cambia")
+            reg.afirmar(ok_iea, f"Cohorte desplazada {k:+d}: el IEA principal (norma fija) no cambia")
+        else:
+            assert ok_muestra and ok_iea, f"desplazamiento {k}: cambió la muestra o el IEA principal"
+        if k == 0 and not np.allclose(m["IEA_COH_MEDIA"], mp["IEA_COH_MEDIA"], equal_nan=True):
+            raise AssertionError("El desplazamiento 0 no reproduce IEA_COH_MEDIA de la base principal")
+        w = m["PONDERA"]
+        coh_base = mp["IEA_COH_MEDIA"]
+        pe_k, pe_0 = (m["IEA_COH_MEDIA"] < 1), (coh_base < 1)
+        fila = {"Shift (years)": k, "Birth-year cut-offs": _cortes(k),
+                "Mean IEA cohort (weighted)": media_pond(m["IEA_COH_MEDIA"], w),
+                "Spearman vs base cohort": spearmanr(m["IEA_COH_MEDIA"], coh_base).statistic,
+                "Spearman vs main IEA": spearmanr(m["IEA_COH_MEDIA"], m["IEA"]).statistic,
+                "IEA cohort < 1 (%)": 100 * proporcion_pond(pe_k.astype(float), w),
+                "Reclassified vs base cohort (%)": 100 * proporcion_pond((pe_k != pe_0).astype(float), w)}
+        tr = descriptivos.iea_por_cohorte(per, b.reset_index(), p)["IEA cohort norm (person)"]
+        for t, v in tr.items():
+            fila[f"IEA cohort, persons {t}"] = v
+        filas.append(fila)
+        clave = f"sens_cohorte_desplaz_{'m' if k < 0 else 'p' if k > 0 else ''}{abs(k)}"
+        esc[f"{clave}_media_iea_coh"] = fila["Mean IEA cohort (weighted)"]
+        esc[f"{clave}_spearman_vs_cohorte_base"] = fila["Spearman vs base cohort"]
+        esc[f"{clave}_spearman_vs_iea_principal"] = fila["Spearman vs main IEA"]
+        esc[f"{clave}_pct_iea_coh_lt1"] = fila["IEA cohort < 1 (%)"]
+        esc[f"{clave}_pct_reclasificados"] = fila["Reclassified vs base cohort (%)"]
+        for t, v in tr.items():
+            esc[f"{clave}_iea_coh_persona_{t}"] = v
+    return pd.DataFrame(filas).set_index("Shift (years)"), esc

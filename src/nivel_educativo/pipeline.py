@@ -113,20 +113,20 @@ def seccion_indices(ctx: Contexto) -> Contexto:
 
     # --- Ejemplo ilustrativo ---
     tab, det = ejemplo.tabla_ejemplo()
-    tab.columns = ["Household A", "Household B"]
+    tab.columns = ["Household A", "Household B", "Household C", "Household D"]
     nombres = {**descriptivos.ETIQUETAS_EN, **sensibilidad.variantes(),
                "NE_ORIGINAL_FORMULA": "NE, original formula (previous version)", "IEA": "IEA (main: fixed norm, mean)",
                "N_ADULTOS": "Adults 25+", "N_NINOS": "Children 6-17", "N_LEG": "Members 2+ (legacy denominator)"}
     tab.index = [nombres.get(i, i) for i in tab.index]
     tab.index.name = "Index"
-    exp.tabla(tab, "ejemplo_ilustrativo", "Illustrative example: indices for two synthetic households",
-              "Todos los índices (viejo y nuevos) de los hogares sintéticos A y B, calculados con el pipeline",
+    exp.tabla(tab, "ejemplo_ilustrativo", "Illustrative example: indices for four synthetic households",
+              "Todos los índices (viejo y nuevos) de los hogares sintéticos A, B, C y D, calculados con el pipeline",
               "Sección de medición (ejemplo)")
     exp.tabla(det.set_index(["CODUSU", "COMPONENTE"]), "ejemplo_ilustrativo_personas",
               "Illustrative example: person-level components",
               "Detalle por persona del ejemplo (años, EDA_ESC/EDA_ESP, IEA e ITE individuales)",
               "Sección de medición (ejemplo)")
-    for hog, col in [("A", "Household A"), ("B", "Household B")]:
+    for hog, col in [("A", "Household A"), ("B", "Household B"), ("C", "Household C"), ("D", "Household D")]:
         for idx, v in tab[col].items():
             exp.escalar(f"ejemplo_hogar{hog}_{idx}", v)
     print(f"Muestra principal: {len(m):,} hogares | IEA medio ponderado = {media_pond(m['IEA'], w):.4f} | "
@@ -234,6 +234,13 @@ def seccion_sensibilidad(ctx: Contexto) -> Contexto:
               "Sensitivity to adult age cut-off, tertiary duration and the incomplete-household rule",
               "Edad adulta 30+, terciario 3 años e inclusión de hogares incompletos", S)
     exp.escalares(esc)
+    # --- Agregados v2: cortes de cohorte desplazados ---
+    cc, esc = sensibilidad.cortes_cohorte(ctx.ind, ctx.hog, base, reg=ctx.reg)
+    exp.tabla(cc, "sensibilidad_cortes_cohorte",
+              "Sensitivity of the cohort-norm index to shifting all birth-year cut-offs",
+              "IEA por cohorte con todos los cortes de nacimiento desplazados -2 a +2 años: media, Spearman, "
+              "reclasificación (IEA_COH < 1) y medias por tramo de edad de las personas", S)
+    exp.escalares(esc)
     _t(ctx, "sensibilidad", t)
     return ctx
 
@@ -280,6 +287,26 @@ def seccion_pobreza_ingresos(ctx: Contexto) -> Contexto:
     print(f"Pobreza por ingresos: personas {100 * tas['pobreza_personas']:.1f}% | hogares "
           f"{100 * tas['pobreza_hogares']:.1f}% | Spearman IEA-IPCF = {rho:.3f}")
     _t(ctx, "pobreza_ingresos", t)
+    return ctx
+
+
+# ============================================================
+# 5b. Agregados v2: intervalos de confianza por bootstrap de hogares
+# ============================================================
+def seccion_bootstrap(ctx: Contexto) -> Contexto:
+    from . import bootstrap
+    t = time.time()
+    ctx.reg.seccion(f"BOOTSTRAP DE HOGARES ({config.N_BOOTSTRAP} réplicas, SEED = {config.SEED})")
+    tab, esc = bootstrap.bootstrap(ctx.base, ctx.per, reg=ctx.reg)
+    ctx.exp.tabla(tab, "intervalos_confianza_bootstrap",
+                  f"Approximate 95% confidence intervals (household bootstrap, {config.N_BOOTSTRAP} replicates, "
+                  f"percentile method; ignores clustering and stratification)",
+                  "IC del 95 % por percentiles y error estándar bootstrap de medias, proporciones, pobreza por "
+                  "ingresos, focalización, IEA por tramo de edad y región y Spearman IEA-IPCF",
+                  "4.1-4.3 (precisión de las estimaciones)")
+    ctx.exp.escalares(esc)
+    ctx.info["bootstrap"] = tab
+    _t(ctx, "bootstrap", t)
     return ctx
 
 
@@ -424,6 +451,76 @@ def seccion_modelos(ctx: Contexto) -> Contexto:
 
 
 # ============================================================
+# 6b. Agregados v2: focalización y calibración (PE_NUEVA, test set)
+# ============================================================
+def seccion_focalizacion(ctx: Contexto) -> Contexto:
+    """Usa los clasificadores ya entrenados en seccion_modelos (no reentrena)."""
+    from . import focalizacion as F
+    t = time.time()
+    exp = ctx.exp
+    S = "4.4 Modelos predictivos (focalización y calibración)"
+    b = modelos.muestra_modelos(ctx.base, "PE_NUEVA")
+    salidas, prev, calib, bins, reglas = {}, [], [], [], {}
+    for spec, titulo in [("con_ingreso", "With income"), ("sin_ingreso", "Without income")]:
+        res = ctx.info["modelos"][("PE_NUEVA", spec)]
+        ipcf = b.loc[res["X_test"].index, "IPCF"].to_numpy()
+        ctx.reg.afirmar(bool(np.isfinite(ipcf).all()), f"Focalización ({spec}): IPCF disponible en todo el test")
+        s = F.evaluar_focalizacion(res, ipcf)
+        salidas[titulo] = s
+        cob = s["cobertura"]
+        exp.tabla(cob, f"focalizacion_cobertura_{spec}",
+                  f"Targeting by coverage, PE (union), {titulo.lower()} (test set, households ranked by predicted risk)",
+                  "Recall, precisión y lift al cubrir el 10-40 % de hogares de mayor riesgo; incluye la regla de "
+                  "focalizar por menor IPCF", S)
+        for (mod, c), r in cob.iterrows():
+            k = int(round(100 * c))
+            if mod == F.REGLA_IPCF:
+                reglas.setdefault(k, []).append((r["Recall"], r["Precision"], r["Lift"]))
+                continue
+            for met in ["Recall", "Precision", "Lift"]:
+                exp.escalar(f"focal_{spec}_{mod.replace(' ', '')}_cob{k}_{met.lower()}", r[met])
+        p = s["prevalencia"].assign(Specification=titulo).reset_index().set_index(["Specification", "Model"])
+        prev.append(p)
+        for mod, r in s["prevalencia"].iterrows():
+            nombre = "regla_ipcf" if mod == F.REGLA_IPCF else mod.replace(" ", "")
+            for met in ["Precision", "Recall", "F1"]:
+                exp.escalar(f"umbral_prev_{spec}_{nombre}_{met.lower()}", r[met])
+        c = s["calibracion"].assign(Specification=titulo).reset_index().set_index(["Specification", "Model"])
+        calib.append(c)
+        for mod, r in s["calibracion"].iterrows():
+            exp.escalar(f"calib_{spec}_{mod.replace(' ', '')}_pendiente", r["Calibration slope"])
+            exp.escalar(f"calib_{spec}_{mod.replace(' ', '')}_intercepto", r["Calibration intercept"])
+        for mod, tb in s["bins"].items():
+            bins.append(tb.assign(Specification=titulo, Model=mod).reset_index()
+                        .set_index(["Specification", "Model", tb.index.name]))
+    # La regla de IPCF no depende de la especificación (mismo test set): se exporta una vez
+    for k, v in reglas.items():
+        ctx.reg.afirmar(len(set(v)) == 1, f"Regla IPCF, cobertura {k} %: idéntica con y sin ingreso (mismo test)")
+        for met, x in zip(["recall", "precision", "lift"], v[0]):
+            exp.escalar(f"focal_regla_ipcf_cob{k}_{met}", x)
+    exp.tabla(pd.concat(prev), "umbral_prevalencia",
+              "Classification at the prevalence-matching threshold (flag as many households as are deprived)",
+              "Precisión, recall y F1 de cada modelo cuando se marca al k % = prevalencia (por construcción "
+              "precisión = recall = F1)", S)
+    exp.tabla(pd.concat(calib), "calibracion",
+              "Calibration of predicted probabilities, PE (union) (test set)",
+              "Pendiente e intercepto de calibración (logística de y sobre logit(p); intercepto con offset)", S)
+    exp.tabla(pd.concat(bins), "calibracion_bins", "Calibration curves: decile bins of predicted probability",
+              "Curva de calibración: probabilidad media predicha y tasa observada por decil", S)
+    exp.figura(F.fig_focalizacion(salidas), "curva_focalizacion_pe_nueva",
+               "Recall vs cobertura (modelos y regla de menor IPCF, con y sin ingreso)", S)
+    exp.figura(F.fig_calibracion(salidas), "calibracion_pe_nueva",
+               "Curvas de calibración de Logit, RF y XGBoost, con y sin ingreso", S)
+    ctx.info["focalizacion"] = salidas
+    for titulo, s in salidas.items():
+        r = s["cobertura"].loc[("XGBoost", 0.25), "Recall"]
+        print(f"  {titulo}: recall XGBoost al 25 % de cobertura = {r:.3f}")
+    print(f"  Regla IPCF: recall al 25 % = {reglas[25][0][0]:.3f}")
+    _t(ctx, "focalizacion", t)
+    return ctx
+
+
+# ============================================================
 # 7. Panel rotativo (opcional)
 # ============================================================
 def seccion_panel(ctx: Contexto) -> Contexto:
@@ -490,8 +587,50 @@ def seccion_tests(ctx: Contexto) -> Contexto:
     return ctx
 
 
+# Escalares que pueden cambiar entre corridas sin que cambie ningún resultado
+CLAVES_VARIABLES = {"tiempo_total_segundos"}
+
+
+def comparar_version_anterior(ctx: Contexto, ruta=None) -> dict:
+    """
+    Compara los escalares actuales con el resultados_clave.json de la versión anterior
+    (scripts/legacy/resultados_clave_20261217.json). Anota en validaciones.txt cada
+    diferencia y las claves nuevas; afirma que no hay diferencias inesperadas.
+    """
+    import json
+    from .reportes import _num
+    ruta = ruta or (config.RAIZ / "scripts" / "legacy" / "resultados_clave_20261217.json")
+    reg = ctx.reg
+    reg.seccion("AGREGADOS V2: ESCALARES DE LA VERSIÓN ANTERIOR (resultados_clave_20261217.json)")
+    if not ruta.exists():
+        reg.nota(f"No se encontró {ruta}: se omite la comparación.")
+        return {}
+    viejo = json.loads(ruta.read_text(encoding="utf-8"))
+    nuevo = {k: _num(v) for k, v in ctx.exp.claves.items()}
+    faltan = sorted(k for k in viejo if k not in nuevo)
+    difieren = sorted(k for k in viejo if k in nuevo and viejo[k] != nuevo[k] and k not in CLAVES_VARIABLES)
+    nuevas = sorted(k for k in nuevo if k not in viejo)
+    reg.nota(f"Claves en la versión anterior: {len(viejo)}; iguales: {len(viejo) - len(faltan) - len(difieren)}; "
+             f"con distinto valor: {len(difieren)}; ausentes ahora: {len(faltan)}; "
+             f"excluidas por variar entre corridas: {sorted(CLAVES_VARIABLES)}.")
+    for k in difieren:
+        reg.nota(f"  DIFERENCIA {k}: anterior {viejo[k]} -> actual {nuevo[k]}")
+    for k in faltan:
+        reg.nota(f"  AUSENTE {k} (anterior {viejo[k]})")
+    reg.nota(f"Claves nuevas (agregados v2): {len(nuevas)}")
+    reg.afirmar(not difieren and not faltan,
+                "Todos los escalares de la versión anterior se mantienen idénticos (4 decimales)")
+    return {"difieren": difieren, "faltan": faltan, "nuevas": nuevas}
+
+
 def seccion_exportar(ctx: Contexto):
     exp, base, per = ctx.exp, ctx.base, ctx.per
+    exp.escalar("tiempo_total_segundos", time.time() - ctx.t0)
+    try:
+        ctx.info["comparacion_anterior"] = comparar_version_anterior(ctx)
+    except Exception as e:        # se anota y se sigue: el ZIP se genera igual para poder revisar
+        ctx.reg.nota(f"FALLA en la comparación con la versión anterior: {e}")
+        print("ATENCIÓN:", e)
     cols_per = [c for c in per.columns if c not in ("ITF", "IPCF")]
     exp.datos(base, "base_hogar_final", "Una fila por hogar (CODUSU + NRO_HOGAR) con todos los índices, "
                                         "flags, predictores y pobreza por ingresos", "Datos")
@@ -503,7 +642,6 @@ def seccion_exportar(ctx: Contexto):
     exp._registrar(ruta, "Variable, definición, fuente EPH y construcción", "Datos")
     exp.texto(ctx.reg.texto(), "validaciones.txt", "N por paso de filtrado, claves, casos especiales, "
                                                    "tabla ANIOS_ESC x NIVEL_ED, rangos y pytest", "Validaciones")
-    exp.escalar("tiempo_total_segundos", time.time() - ctx.t0)
     exp.escribir_config({"tiempos_por_seccion_segundos": ctx.tiempos})
     exp.escribir_json()
     manifiesto.escribir_leeme(exp, ctx)

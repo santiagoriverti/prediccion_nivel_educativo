@@ -114,6 +114,10 @@ class Parametros:
     norma_fija: float = 12.0        # 12 años = secundaria completa (esquema 7+5)
     eps_geometrica: float = 0.01    # media geométrica de (x + eps), luego - eps
 
+    # Desplazamiento (en años) de TODOS los cortes internos de año de nacimiento de
+    # NORMAS_COHORTE; 0 en la especificación principal (sensibilidad: -2 a +2).
+    desplazamiento_cohorte: int = 0
+
     # --- Componente infantil (ITE) ---
     edad_nino_min: int = 6
     edad_nino_max: int = 17
@@ -153,6 +157,14 @@ class Parametros:
 
 
 PARAMETROS = Parametros()
+
+# ------------------------------------------------------------
+# Agregados v2: sensibilidad de cohorte, bootstrap y focalización
+# ------------------------------------------------------------
+DESPLAZAMIENTOS_COHORTE = [-2, -1, 0, 1, 2]   # años sumados a los cortes de nacimiento
+N_BOOTSTRAP = 1000                            # réplicas del bootstrap de hogares
+COBERTURAS_FOCALIZACION = [0.10, 0.20, 0.25, 0.30, 0.40]
+N_BINS_CALIBRACION = 10                       # bins por cuantiles de la probabilidad predicha
 
 # ------------------------------------------------------------
 # Umbrales para la robustez de la clasificación sobre IEA
@@ -215,4 +227,26 @@ SUPUESTOS = [
     "con la versión anterior (en 4T2024 la mediana ponderada de IEA es 1 y coincide con el absoluto).",
     "Ejemplo ilustrativo: el hijo de 15 años del hogar B cursa 3.er año de secundaria sin rezago "
     "(CH14 = 2); el chico de 8 años del hogar A cursa 3.er grado (CH14 = 2).",
+]
+
+# ------------------------------------------------------------
+# Supuestos de los agregados v2 (se listan en 00_LEEME.md, sección 4)
+# ------------------------------------------------------------
+SUPUESTOS_V2 = [
+    "Ejemplo C/D: los chicos de D cursan 1.er, 4.º y 7.º grado con CH14 = 0, 3 y 6 años aprobados; con la "
+    "codificación del pipeline (grado que cursa = CH14 + 1, grado esperado = CH06 - 5) quedan sin rezago, así que no "
+    "hizo falta ajustar CH14.",
+    "Sensibilidad de cohorte: se desplazan los dos cortes internos (1983/1984 y 1993/1994) en la misma cantidad de "
+    "años; los extremos de la tabla no cambian. La reclasificación se mide con el umbral IEA_COH < 1 y es ponderada "
+    "(PONDERA) sobre la muestra principal.",
+    "Bootstrap: se remuestrean hogares con reposición en toda la base (no dentro de estratos ni conglomerados, que la "
+    "base pública no trae). Los IC son aproximados y probablemente subestiman la varianza del diseño.",
+    "Focalización: la cobertura se cuenta en hogares del conjunto de test sin ponderar (como el entrenamiento); los "
+    "empates de puntaje se rompen con una permutación aleatoria fija (SEED). La regla de referencia ordena por IPCF "
+    "ascendente (los hogares del test tienen ingreso declarado).",
+    "Umbral de prevalencia: se marcan tantos hogares como privados hay en test (prevalencia de test = de train por la "
+    "estratificación); por construcción precisión = recall = F1.",
+    "Calibración: pendiente = coeficiente de logit(p) en una logística de y sobre logit(p); intercepto = constante de "
+    "una logística con offset logit(p) (calibración en promedio). Bins = deciles de la probabilidad predicha. Claves "
+    "calib_<especificación>_<modelo>_* (se agregó la especificación porque se calibra con y sin ingreso).",
 ]

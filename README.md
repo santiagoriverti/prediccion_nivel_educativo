@@ -90,6 +90,22 @@ HC1 inference, odds ratios per SD, average marginal effects, SHAP and ROC/PR
 curves (4.4); test–retest stability in the rotating panel (4.5); and the
 2004–2024 series flagged for INDEC's 2007–2015 caution note (4.6).
 
+Additions (v2): two more synthetic households (C and D) that isolate the
+composition bias of the old index; sensitivity of the cohort-norm variant to
+shifting the birth-year cut-offs by ±1–2 years; approximate 95% confidence
+intervals from a household bootstrap (1,000 replicates; the public EPH files do
+not include the design's clusters and strata, so they likely understate the
+variance); and targeting metrics for the deprivation classifiers (recall,
+precision and lift at 10–40% coverage, compared with targeting by lowest per
+capita income), the prevalence-matching threshold and calibration curves.
+
+**Notation.** Tables and figures use the paper's notation: AEA (adult educational
+attainment, `IEA` in the code), STI (school trajectory index, `ITE`), HEI
+(composite, `IEH`), ADep / CDep (adult / child deprivation), ED (educational
+deprivation, union or intersection) and NE (legacy). The keys of
+`resultados_clave.json` keep the internal names; the full mapping is in
+`00_LEEME.md`.
+
 ---
 
 ## 📁 Project structure

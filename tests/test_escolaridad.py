@@ -135,3 +135,26 @@ def test_ieae_legacy():
     assert leg["IEAE"].iloc[1] == 1
     assert np.isnan(leg["IEAE"].iloc[2]) and leg["LEG_RELEVANTE"].iloc[2] == 0
     assert leg["IEAE"].iloc[3] == 1 and leg["FLAG_IEAE_TOPE"].iloc[3] == 1
+
+
+# ------------------------------------------------------------
+# Agregados v2: desplazamiento de los cortes de cohorte
+# ------------------------------------------------------------
+def test_norma_cohorte_desplazada():
+    nac = pd.Series([1983, 1984, 1993, 1994, 1950, 2005])
+    base = escolaridad.norma_cohorte(nac)
+    assert list(base) == [7, 9, 9, 12, 7, 12]
+    mas1 = escolaridad.norma_cohorte(nac, 1)        # cortes 1984/1985 y 1994/1995
+    assert list(mas1) == [7, 7, 9, 9, 7, 12]
+    menos2 = escolaridad.norma_cohorte(nac, -2)     # cortes 1981/1982 y 1991/1992
+    assert list(menos2) == [9, 9, 12, 12, 7, 12]
+    # Los extremos (nacidos muy temprano o muy tarde) no se mueven
+    assert escolaridad.norma_cohorte(pd.Series([1800, 2100]), 2).tolist() == [7, 12]
+
+
+def test_desplazamiento_no_cambia_norma_fija():
+    from dataclasses import replace
+    df, e = esc_de(persona(CH06=40, CH12=2, CH13=1), persona(CH06=31, CH12=4, CH13=1))
+    a = escolaridad.iea_individual(df, e["ANIOS_ESC"])
+    b = escolaridad.iea_individual(df, e["ANIOS_ESC"], replace(PARAMETROS, desplazamiento_cohorte=2))
+    assert np.allclose(a["IEA_FIJA_IND"], b["IEA_FIJA_IND"])

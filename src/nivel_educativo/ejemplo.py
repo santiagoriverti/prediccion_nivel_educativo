@@ -1,5 +1,5 @@
 # ============================================================
-# Ejemplo ilustrativo del paper (hogares sintéticos A y B)
+# Ejemplo ilustrativo del paper (hogares sintéticos A, B, C y D)
 # ============================================================
 """
 Calcula todos los índices (viejo y nuevos) con las MISMAS funciones del
@@ -10,6 +10,13 @@ pipeline para los dos hogares sintéticos del paper:
 * Hogar B: dos adultos de 40 y 45 años (universitario completo y secundario
   completo) y dos hijos de 15 y 22 años (el de 22 dejó tras terminar la
   secundaria; el de 15 cursa 3.er año de secundaria sin rezago).
+* Hogar C: dos adultos de 38 y 40 años con primaria completa, sin hijos.
+* Hogar D: los mismos dos adultos más tres hijos de 6, 9 y 12 años que asisten
+  a 1.er, 4.º y 7.º grado sin rezago (CH14 = 0, 3 y 6 años aprobados).
+
+C y D tienen el mismo componente adulto (IEA = 7/12); el NE viejo de D es
+mucho más alto solo porque los chicos con trayectoria normal suben el
+promedio: es el sesgo de composición que motiva el rediseño.
 """
 from __future__ import annotations
 
@@ -36,11 +43,18 @@ def hogares_sinteticos():
         _p("HOGAR_B", 2, 40, 2, 2, 2, 7, 1),             # universitario completo
         _p("HOGAR_B", 3, 22, 1, 3, 2, 4, 1),             # secundario completo, no sigue
         _p("HOGAR_B", 4, 15, 2, 3, 1, 4, 2, 2),          # 3.er año de secundaria (aprobó 2.º)
+        _p("HOGAR_C", 1, 40, 1, 1, 2, 2, 1),             # primario completo
+        _p("HOGAR_C", 2, 38, 2, 2, 2, 2, 1),             # primario completo
+        _p("HOGAR_D", 1, 40, 1, 1, 2, 2, 1),             # primario completo
+        _p("HOGAR_D", 2, 38, 2, 2, 2, 2, 1),             # primario completo
+        _p("HOGAR_D", 3, 12, 1, 3, 1, 2, 2, 6),          # 7.º grado (aprobó 6.º)
+        _p("HOGAR_D", 4, 9, 2, 3, 1, 2, 2, 3),           # 4.º grado (aprobó 3.º)
+        _p("HOGAR_D", 5, 6, 1, 3, 1, 2, 2, 0),           # 1.er grado (ninguno aprobado)
     ])
     hog = pd.DataFrame([
         dict(CODUSU=c, NRO_HOGAR=1, ANO4=config.ANIO, TRIMESTRE=config.TRIMESTRE, REGION=1, AGLOMERADO=33,
              MAS_500=1, PONDERA=1, PONDIH=1, IX_TOT=n, II2=2, ITF=NAN, IPCF=NAN, DECCFR=NAN, DECIFR=NAN)
-        for c, n in [("HOGAR_A", 3), ("HOGAR_B", 4)]
+        for c, n in [("HOGAR_A", 3), ("HOGAR_B", 4), ("HOGAR_C", 2), ("HOGAR_D", 5)]
     ])
     return ind, hog
 

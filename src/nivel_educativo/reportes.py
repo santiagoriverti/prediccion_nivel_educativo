@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import platform
+import re
 import shutil
 import subprocess
 import zipfile
@@ -60,11 +61,17 @@ class Exportador:
 
     def tabla(self, df: pd.DataFrame, nombre: str, caption: str, descripcion: str, seccion: str,
               index: bool = True, decimales: int = 3):
-        """CSV sin redondear + .tex (booktabs, etiquetas en inglés, 3 decimales)."""
+        """
+        CSV sin redondear + .tex (booktabs, etiquetas en inglés, 3 decimales). Las etiquetas
+        se traducen a la notación del paper (notacion.a_paper: AEA, STI, HEI, ADep, ...).
+        """
+        from .notacion import a_paper, tabla_paper
+        salida = tabla_paper(df)
+        caption = re.sub(r"(?<!\\)%", r"\\%", a_paper(caption))   # % sin escapar comentaría el resto del caption
         ruta_csv = self.dir / "tablas" / f"{nombre}.csv"
-        df.to_csv(ruta_csv, index=index, encoding="utf-8")
+        salida.to_csv(ruta_csv, index=index, encoding="utf-8")
         ruta_tex = self.dir / "tablas" / f"{nombre}.tex"
-        tex = df.to_latex(index=index, float_format=lambda x: f"{x:.{decimales}f}", escape=True,
+        tex = salida.to_latex(index=index, float_format=lambda x: f"{x:.{decimales}f}", escape=True,
                           caption=caption, label=f"tab:{nombre}", position="htbp", na_rep="--")
         ruta_tex.write_text(tex, encoding="utf-8")
         self._registrar(ruta_csv, descripcion + " (CSV sin redondear; .tex con el mismo nombre)", seccion)
@@ -72,6 +79,8 @@ class Exportador:
 
     def figura(self, fig, nombre: str, descripcion: str, seccion: str):
         import matplotlib.pyplot as plt
+        from .notacion import figura_paper
+        figura_paper(fig)                       # notación del paper en todos los textos
         ruta = self.dir / "figuras" / f"{nombre}.png"
         fig.savefig(ruta, dpi=300, bbox_inches="tight")
         plt.close(fig)

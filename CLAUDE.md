@@ -28,7 +28,14 @@ revista de medición (p. ej. Social Indicators Research).
   del NE viejo y efecto de cada corrección), `pobreza_ingresos`, `ponderados`,
   `descriptivos`, `sensibilidad`, `modelos`, `panel`, `serie`, `ejemplo`,
   `reportes` (Exportador), `manifiesto`, `validacion`, `pipeline`
-  (una función por sección del notebook).
+  (una función por sección del notebook). Agregados v2: `bootstrap` (IC por
+  bootstrap de hogares), `focalizacion` (cobertura, umbral de prevalencia y
+  calibración de los clasificadores ya entrenados) y `notacion` (traduce
+  etiquetas a la notación del paper —AEA, STI, HEI, ADep, CDep, ED— al
+  exportar tablas y figuras; las claves del JSON no cambian).
+- Regla de los agregados: no cambiar índices, muestra, SEED ni modelos. El
+  pipeline compara todos los escalares contra
+  `scripts/legacy/resultados_clave_20261217.json` y lo anota en `validaciones.txt`.
 - `scripts/pipeline_paper.ipynb` — notebook orquestador corto (Colab-ready).
   Se genera con `python scripts/generar_notebook.py` (no editar el .ipynb a mano).
 - `scripts/legacy/` — notebooks y outputs de la versión anterior (no se borran).

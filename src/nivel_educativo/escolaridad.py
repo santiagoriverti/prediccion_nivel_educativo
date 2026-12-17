@@ -108,18 +108,25 @@ def anios_escolaridad(ind: pd.DataFrame, p: Parametros = config.PARAMETROS) -> p
 # ============================================================
 # Componente adulto por persona (IEA individual)
 # ============================================================
-def norma_cohorte(anio_nacimiento: pd.Series) -> pd.Series:
-    """Años de escolaridad obligatoria vigentes para la cohorte de nacimiento."""
+def norma_cohorte(anio_nacimiento: pd.Series, desplazamiento: int = 0) -> pd.Series:
+    """
+    Años de escolaridad obligatoria vigentes para la cohorte de nacimiento.
+    `desplazamiento` corre todos los cortes internos (no los extremos 1800/2100):
+    con +1, la norma de 9 años rige para nacidos 1985-1994 en lugar de 1984-1993.
+    """
     res = pd.Series(np.nan, index=anio_nacimiento.index)
-    for desde, hasta, norma, _ in config.NORMAS_COHORTE:
-        res[anio_nacimiento.between(desde, hasta)] = norma
+    normas = config.NORMAS_COHORTE
+    for i, (desde, hasta, norma, _) in enumerate(normas):
+        d = desde + (desplazamiento if i > 0 else 0)
+        h = hasta + (desplazamiento if i < len(normas) - 1 else 0)
+        res[anio_nacimiento.between(d, h)] = norma
     return res
 
 
 def iea_individual(ind: pd.DataFrame, anios: pd.Series, p: Parametros = config.PARAMETROS) -> pd.DataFrame:
     """IEA por persona: norma fija, norma por cohorte y años continuos."""
     nac = ind["ANO4"] - ind["CH06"]
-    norma = norma_cohorte(nac)
+    norma = norma_cohorte(nac, p.desplazamiento_cohorte)
     out = pd.DataFrame(index=ind.index)
     out["ANIO_NAC"] = nac
     out["NORMA_COHORTE"] = norma
