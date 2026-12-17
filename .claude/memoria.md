@@ -52,6 +52,14 @@ intersección).
 - Serie: faltan solo 2007T3, 2015T3, 2015T4, 2016T1 (2012T2 tenía un hogar
   con dos jefes; ahora variables del jefe = NaN y se cuenta en validaciones).
 
+**Agregados v2 (rama `agregados-v2`, 2026-12-17):** hogares C y D en el
+ejemplo (IEA 7/12 ambos; NE legacy 0.5217 vs 0.7698), sensibilidad de cortes de
+cohorte (±1-2 años: reclasifica 0.8-1.4 %), IC por bootstrap de hogares (1.000
+réplicas, aproximados: sin conglomerados/estratos), focalización por cobertura
+y calibración de PE_NUEVA (recall XGB al 25 %: 0.516 con ingreso, 0.482 sin
+ingreso, regla IPCF 0.351) y notación del paper en tablas/figuras. Escalares
+de v1 comparados contra `scripts/legacy/resultados_clave_20261217.json`.
+
 **Hallazgos de diseño a discutir con el autor:**
 - Con la norma fija, "IEA medio < 1" equivale a "al menos un adulto sin
   secundaria completa", no a "en promedio no completaron". Por eso se agregó
