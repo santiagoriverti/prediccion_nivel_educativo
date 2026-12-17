@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import platform
+import re
 import shutil
 import subprocess
 import zipfile
@@ -66,7 +67,7 @@ class Exportador:
         """
         from .notacion import a_paper, tabla_paper
         salida = tabla_paper(df)
-        caption = a_paper(caption)
+        caption = re.sub(r"(?<!\\)%", r"\\%", a_paper(caption))   # % sin escapar comentaría el resto del caption
         ruta_csv = self.dir / "tablas" / f"{nombre}.csv"
         salida.to_csv(ruta_csv, index=index, encoding="utf-8")
         ruta_tex = self.dir / "tablas" / f"{nombre}.tex"

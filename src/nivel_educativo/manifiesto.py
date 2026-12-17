@@ -155,7 +155,8 @@ def _v(exp, clave, fmt="{:.4f}"):
 
 
 def _rango(exp, prefijo, sufijo):
-    v = [x for k, x in exp.claves.items() if k.startswith(prefijo) and k.endswith(sufijo) and isinstance(x, (int, float))]
+    v = [x for k, x in exp.claves.items() if k.startswith(prefijo) and k.endswith(sufijo)
+         and not k.startswith(prefijo + "0_") and isinstance(x, (int, float))]   # excluye el caso base
     return (min(v), max(v)) if v else (float("nan"), float("nan"))
 
 
@@ -182,8 +183,8 @@ def _agregados_v2(a, exp, ctx):
       "`ejemplo_hogarC_*` / `ejemplo_hogarD_*`).\n")
     a("| | Hogar C | Hogar D |")
     a("|---|---:|---:|")
-    for et, k in [("IEA (AEA)", "IEA (main: fixed norm, mean)"), ("NE legacy", "NE (legacy, corrected)"),
-                  ("ITE (STI)", "School trajectory index (ITE)"), ("IEH w = 0,7 (HEI)", "Composite index (IEH, w = 0.7)"),
+    for et, k in [("IEA (AEA)", "IEA (main: fixed norm, mean)"), ("NE legacy", "NE legacy"),
+                  ("ITE (STI)", "School trajectory index (ITE)"), ("IEH w = 0,7 (HEI)", "IEH, w = 0.7"),
                   ("PRIV_ADULTA (ADep)", "Adult deprivation"), ("PE_NUEVA (ED union)", "Educational deprivation (union)")]:
         a(f"| {et} | {_v(exp, f'ejemplo_hogarC_{k}')} | {_v(exp, f'ejemplo_hogarD_{k}')} |")
     a("\nCómo leerlo: los dos hogares tienen exactamente los mismos adultos, así que su logro educativo adulto es "
@@ -199,7 +200,7 @@ def _agregados_v2(a, exp, ctx):
       "`m` = negativo, `p` = positivo). Para cada desplazamiento: media ponderada, Spearman con la cohorte base y con "
       "el IEA principal, % de hogares con IEA_COH < 1, % reclasificados frente a la base (ponderado) y la media por "
       "tramo de edad de las personas. Un assert verifica que el IEA principal y la muestra no cambian.\n")
-    a(f"Resultado: la reclasificación frente a la cohorte base va de {lo:.2f} % a {hi:.2f} % y el Spearman con la base "
+    a(f"Resultado (desplazamientos distintos de 0): la reclasificación frente a la cohorte base va de {lo:.2f} % a {hi:.2f} % y el Spearman con la base "
       f"de {sp_lo:.4f} a {sp_hi:.4f}. Cómo leerlo: si es baja, la elección exacta del año de corte no condiciona las "
       "conclusiones de la variante por cohorte; los cambios se concentran en los tramos 25-34 y 35-44, que son los "
       "nacidos cerca de los cortes.\n")
