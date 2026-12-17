@@ -32,6 +32,22 @@ def test_ejemplo_hogar_a_y_b():
     assert np.isclose(b["NE_LEGACY"], exp_b)
 
 
+def test_ejemplo_hogar_c_y_d_sesgo_de_composicion():
+    tab, det = ejemplo.tabla_ejemplo()
+    c, d = tab["HOGAR_C"], tab["HOGAR_D"]
+    # Mismo componente adulto: dos adultos con primaria completa = 7/12
+    assert np.isclose(c["IEA"], 7 / 12) and np.isclose(d["IEA"], 7 / 12)
+    assert c["PRIV_ADULTA"] == 1 and d["PRIV_ADULTA"] == 1
+    # Los tres chicos de D asisten sin rezago
+    ninos = det[(det["CODUSU"] == "HOGAR_D") & (det["CH06"] < 18)]
+    assert (ninos["GRADO_CURSA"] == ninos["GRADO_ESPERADO"]).all()
+    assert d["ITE"] == 1 and d["PRIV_INFANTIL"] == 0 and np.isnan(c["ITE"])
+    # NE viejo: adultos (5 + 7)/23; chicos 6/6 (2-6 años: EDA_ESC = CH06), (5 + 3)/9, (5 + 6)/12
+    assert np.isclose(c["NE_LEGACY"], 12 / 23)
+    assert np.isclose(d["NE_LEGACY"], np.mean([12 / 23, 12 / 23, 1, 8 / 9, 11 / 12]))
+    assert d["NE_LEGACY"] - c["NE_LEGACY"] > 0.2
+
+
 def _hog(cods, ix):
     return pd.DataFrame([dict(CODUSU=c, NRO_HOGAR=1, ANO4=2024, TRIMESTRE=4, REGION=1, AGLOMERADO=33,
                               MAS_500=1, PONDERA=10, PONDIH=10, IX_TOT=n, II2=1, ITF=NAN, IPCF=NAN,

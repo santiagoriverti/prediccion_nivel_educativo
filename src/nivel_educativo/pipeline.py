@@ -113,20 +113,20 @@ def seccion_indices(ctx: Contexto) -> Contexto:
 
     # --- Ejemplo ilustrativo ---
     tab, det = ejemplo.tabla_ejemplo()
-    tab.columns = ["Household A", "Household B"]
+    tab.columns = ["Household A", "Household B", "Household C", "Household D"]
     nombres = {**descriptivos.ETIQUETAS_EN, **sensibilidad.variantes(),
                "NE_ORIGINAL_FORMULA": "NE, original formula (previous version)", "IEA": "IEA (main: fixed norm, mean)",
                "N_ADULTOS": "Adults 25+", "N_NINOS": "Children 6-17", "N_LEG": "Members 2+ (legacy denominator)"}
     tab.index = [nombres.get(i, i) for i in tab.index]
     tab.index.name = "Index"
-    exp.tabla(tab, "ejemplo_ilustrativo", "Illustrative example: indices for two synthetic households",
-              "Todos los índices (viejo y nuevos) de los hogares sintéticos A y B, calculados con el pipeline",
+    exp.tabla(tab, "ejemplo_ilustrativo", "Illustrative example: indices for four synthetic households",
+              "Todos los índices (viejo y nuevos) de los hogares sintéticos A, B, C y D, calculados con el pipeline",
               "Sección de medición (ejemplo)")
     exp.tabla(det.set_index(["CODUSU", "COMPONENTE"]), "ejemplo_ilustrativo_personas",
               "Illustrative example: person-level components",
               "Detalle por persona del ejemplo (años, EDA_ESC/EDA_ESP, IEA e ITE individuales)",
               "Sección de medición (ejemplo)")
-    for hog, col in [("A", "Household A"), ("B", "Household B")]:
+    for hog, col in [("A", "Household A"), ("B", "Household B"), ("C", "Household C"), ("D", "Household D")]:
         for idx, v in tab[col].items():
             exp.escalar(f"ejemplo_hogar{hog}_{idx}", v)
     print(f"Muestra principal: {len(m):,} hogares | IEA medio ponderado = {media_pond(m['IEA'], w):.4f} | "
