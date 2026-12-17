@@ -244,13 +244,14 @@ def evaluar(base: pd.DataFrame, objetivo: str, tarea: str, con_ingreso: bool, ex
 # Inferencia con statsmodels (OLS y Logit, HC1)
 # ============================================================
 def _diseno_sm(base, con_ingreso, extra=None):
+    # statsmodels no acepta columnas object/bool/nullable: todo a float64
     X = matriz(base, con_ingreso, extra)
-    return X
+    return X.astype("float64")
 
 
 def ols_hc1(base: pd.DataFrame, objetivo: str, con_ingreso: bool, extra=None) -> tuple[pd.DataFrame, dict]:
     X = _diseno_sm(base, con_ingreso, extra)
-    d = pd.concat([X, base[objetivo]], axis=1).dropna()
+    d = pd.concat([X, base[objetivo].astype("float64")], axis=1).dropna()
     r = sm.OLS(d[objetivo], sm.add_constant(d[X.columns])).fit(cov_type="HC1")
     ci = r.conf_int()
     t = pd.DataFrame({"Coef.": r.params, "Robust SE (HC1)": r.bse, "p-value": r.pvalues,
@@ -269,7 +270,7 @@ def logit_hc1(base: pd.DataFrame, objetivo: str, con_ingreso: bool, extra=None) 
     (región, jefe mujer) quedan en 0/1 y su OR es el de pasar de 0 a 1.
     """
     X = _diseno_sm(base, con_ingreso, extra)
-    d = pd.concat([X, base[objetivo]], axis=1).dropna()
+    d = pd.concat([X, base[objetivo].astype("float64")], axis=1).dropna()
     y = d[objetivo].astype(int)
     dummies = [c for c in X.columns if c.startswith("REGION_") or c == "JEFE_MUJER"]
     cont = [c for c in X.columns if c not in dummies]

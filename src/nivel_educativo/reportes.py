@@ -153,12 +153,3 @@ class Exportador:
                 if f.is_file() and f.name != ".gitkeep":
                     z.write(f, Path("outputs") / f.relative_to(self.dir))
         return ruta_zip
-
-
-# ------------------------------------------------------------
-# Utilidades de formato
-# ------------------------------------------------------------
-def media_pm(df_media: pd.DataFrame, df_sd: pd.DataFrame, dec: int = 3) -> pd.DataFrame:
-    """Combina media y desvío en 'm ± sd' para tablas de CV."""
-    return df_media.combine(df_sd, lambda m, s: m.map(lambda v: f"{v:.{dec}f}") + " $\\pm$ "
-                            + s.map(lambda v: f"{v:.{dec}f}"))
