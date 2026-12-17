@@ -234,6 +234,13 @@ def seccion_sensibilidad(ctx: Contexto) -> Contexto:
               "Sensitivity to adult age cut-off, tertiary duration and the incomplete-household rule",
               "Edad adulta 30+, terciario 3 años e inclusión de hogares incompletos", S)
     exp.escalares(esc)
+    # --- Agregados v2: cortes de cohorte desplazados ---
+    cc, esc = sensibilidad.cortes_cohorte(ctx.ind, ctx.hog, base, reg=ctx.reg)
+    exp.tabla(cc, "sensibilidad_cortes_cohorte",
+              "Sensitivity of the cohort-norm index to shifting all birth-year cut-offs",
+              "IEA por cohorte con todos los cortes de nacimiento desplazados -2 a +2 años: media, Spearman, "
+              "reclasificación (IEA_COH < 1) y medias por tramo de edad de las personas", S)
+    exp.escalares(esc)
     _t(ctx, "sensibilidad", t)
     return ctx
 

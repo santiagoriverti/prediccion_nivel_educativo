@@ -114,6 +114,10 @@ class Parametros:
     norma_fija: float = 12.0        # 12 años = secundaria completa (esquema 7+5)
     eps_geometrica: float = 0.01    # media geométrica de (x + eps), luego - eps
 
+    # Desplazamiento (en años) de TODOS los cortes internos de año de nacimiento de
+    # NORMAS_COHORTE; 0 en la especificación principal (sensibilidad: -2 a +2).
+    desplazamiento_cohorte: int = 0
+
     # --- Componente infantil (ITE) ---
     edad_nino_min: int = 6
     edad_nino_max: int = 17
@@ -153,6 +157,14 @@ class Parametros:
 
 
 PARAMETROS = Parametros()
+
+# ------------------------------------------------------------
+# Agregados v2: sensibilidad de cohorte, bootstrap y focalización
+# ------------------------------------------------------------
+DESPLAZAMIENTOS_COHORTE = [-2, -1, 0, 1, 2]   # años sumados a los cortes de nacimiento
+N_BOOTSTRAP = 1000                            # réplicas del bootstrap de hogares
+COBERTURAS_FOCALIZACION = [0.10, 0.20, 0.25, 0.30, 0.40]
+N_BINS_CALIBRACION = 10                       # bins por cuantiles de la probabilidad predicha
 
 # ------------------------------------------------------------
 # Umbrales para la robustez de la clasificación sobre IEA
