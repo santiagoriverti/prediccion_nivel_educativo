@@ -1,0 +1,43 @@
+# Canastas basicas por adulto equivalente, por region, octubre-diciembre 2024 (pesos corrientes, mensuales)
+# Fuente: INDEC, Valorizacion mensual de la Canasta Basica Alimentaria y de la Canasta Basica Total, series regionales,
+# republicadas por la Subsecretaria de Programacion Macroeconomica (SSPM) en datos.gob.ar:
+#   CBA: https://infra.datos.gob.ar/catalog/sspm/dataset/445/distribution/445.1/download/canasta-basica-alimentaria-regiones-del-pais.csv
+#   CBT: https://infra.datos.gob.ar/catalog/sspm/dataset/446/distribution/446.1/download/canasta-basica-total-regiones-del-pais.csv
+# Descargado: 2026-12-17. El pipeline usa el promedio de los tres meses del trimestre (la base publica de la EPH no trae el mes de entrevista).
+region,region_nombre,canasta,mes,valor_por_adulto_equivalente
+1,Gran Buenos Aires,CBA,2024-10,140653.57
+1,Gran Buenos Aires,CBA,2024-11,142148.73
+1,Gran Buenos Aires,CBA,2024-12,145408.96
+40,Noroeste,CBA,2024-10,122466.36
+40,Noroeste,CBA,2024-11,123217.27
+40,Noroeste,CBA,2024-12,125265.95
+41,Noreste,CBA,2024-10,125074.63
+41,Noreste,CBA,2024-11,126072.12
+41,Noreste,CBA,2024-12,128807.45
+42,Cuyo,CBA,2024-10,125506.37
+42,Cuyo,CBA,2024-11,126585.52
+42,Cuyo,CBA,2024-12,128986.91
+43,Pampeana,CBA,2024-10,139071.54
+43,Pampeana,CBA,2024-11,140405.42
+43,Pampeana,CBA,2024-12,143301.52
+44,Patagonia,CBA,2024-10,144725.88
+44,Patagonia,CBA,2024-11,146258.09
+44,Patagonia,CBA,2024-12,149369.58
+1,Gran Buenos Aires,CBT,2024-10,319283.6
+1,Gran Buenos Aires,CBT,2024-11,324099.1
+1,Gran Buenos Aires,CBT,2024-12,331532.43
+40,Noroeste,CBT,2024-10,257179.36
+40,Noroeste,CBT,2024-11,261220.61
+40,Noroeste,CBT,2024-12,265563.81
+41,Noreste,CBT,2024-10,265158.22
+41,Noreste,CBT,2024-11,269794.34
+41,Noreste,CBT,2024-12,275647.94
+42,Cuyo,CBT,2024-10,302470.35
+42,Cuyo,CBT,2024-11,307602.81
+42,Cuyo,CBT,2024-12,313438.19
+43,Pampeana,CBT,2024-10,315692.4
+43,Pampeana,CBT,2024-11,320124.36
+43,Pampeana,CBT,2024-12,326727.47
+44,Patagonia,CBT,2024-10,371945.51
+44,Patagonia,CBT,2024-11,378808.45
+44,Patagonia,CBT,2024-12,386867.21

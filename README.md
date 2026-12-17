@@ -1,65 +1,94 @@
-# 📊 Predicting Educational Attainment in Argentine Households
+# Educational Attainment and Educational Poverty in Argentine Households
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/santiagoriverti/prediccion_nivel_educativo/blob/main/scripts/prediccion_nivel_educativo.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/santiagoriverti/prediccion_nivel_educativo/blob/main/scripts/pipeline_paper.ipynb)
 
-This project applies machine-learning techniques to predict the **age-adjusted
-educational level (NE)** of urban households in Argentina. It uses microdata
-from the **Permanent Household Survey (EPH)** published by INDEC, downloaded
-automatically with `pyeph` (currently configured for **2024 Q4**; the period
-can be changed in the data-download cell of the notebook). The `document/`
-folder includes reference files from 2023 Q4.
+Code for the paper *"Educational Attainment and Educational Poverty in Argentine
+Households: An Age-Adjusted Index and Machine Learning Approach"*. It uses
+microdata from INDEC's **Permanent Household Survey (EPH), 2024 Q4**, downloaded
+automatically with [`pyeph`](https://pyeph.readthedocs.io/).
 
-NE is computed as the ratio between attained schooling and expected schooling
-of the household members. This metric captures **structural educational
-shortfalls** beyond the average educational level, accounting for the age
-composition of the household.
+The whole analysis runs end to end from a single notebook and exports **one ZIP
+file with every table, figure and number cited in the paper**, plus a manifest.
 
 ---
 
-## 📌 Objective
+## ▶️ Quick start (Google Colab)
 
-Build regression and classification models to estimate the household
-educational level and to explore the relative importance of sociodemographic,
-structural and income-related variables.
+1. Click the **Open in Colab** badge above.
+2. Choose **Runtime → Run all**. The first cell clones this repository
+   (branch `main`), installs the pinned dependencies from `requirements.txt`
+   and adds `src/` to the Python path.
+3. When the run finishes, the last cell builds
+   **`resultados_paper_YYYYMMDD.zip`** in the repository root
+   (`/content/prediccion_nivel_educativo/`) and downloads it automatically.
+   An optional cell copies it to Google Drive (`COPIAR_A_DRIVE = True`).
+
+**Approximate run time:** about 35 minutes on a 4-core laptop with the EPH
+files already cached (models ≈ 31 min, 2004–2024 series ≈ 2.5 min, everything
+else < 1 min). On a free Colab runtime (2 vCPUs) expect roughly 70–90 minutes,
+including about 10 minutes to download the ~80 EPH quarters for the series.
+Most of the time goes to the nested cross-validation of Random Forest and
+XGBoost.
+
+The two optional modules can be switched off in the configuration cell:
+`config.RUN_PANEL` (rotating-panel validation) and `config.RUN_SERIE`
+(2004–2024 series, which downloads ~80 quarters the first time).
 
 ---
 
-## 🧮 Predictors
+## 🧮 The redesigned index
 
-Following the paper, the models use exactly **eight household predictors**
-plus **region fixed effects** (one-hot dummies for `REGION`, with one category
-as the reference):
+The previous version averaged an age-adjusted ratio over **all** household
+members, so children (whose ratio is close to 1) mechanically pushed the index
+up and contaminated its age gradient. The new index separates the two
+populations and makes every aggregation choice explicit:
 
-`HAC` · `INDICE_CARGA_COMPARTIDA` · `EDA` · `FEM` · `ANALFABET` ·
-`DESOCUP` · `INACTIVOS` · `IPCF`
+| Component | Population | Definition |
+|---|---|---|
+| Years of schooling (`ANIOS_ESC`) | every person | Formal years from grade 1, built from `CH10`, `CH12`, `CH13`, `CH14` with level durations set in `config.py` |
+| **Adult education index (`IEA`, main)** | adults 25+ (robustness: 30+) | `min(1, years / 12)` (fixed norm) or `min(1, years / cohort norm)` (compulsory schooling by birth cohort: Laws 1420, 24.195 and 26.206), averaged over the adults of the household. Alternatives: median, geometric mean, max, min, head & spouse, OECD-modified weights |
+| **School trajectory index (`ITE`)** | children 6–17 | 1 if the child attends school without being 2+ grades behind, 0 otherwise; household mean |
+| Composite (`IEH`) | household | `w·IEA + (1−w)·ITE`, `w ∈ {1, 0.7, 0.5}`; `IEA` when there are no children |
+| **Educational deprivation (`PE_NUEVA`)** | household | Alkire–Foster style union of *no adult 25+ completed secondary school* and *some child 6–17 does not attend or is 2+ grades behind* |
+| `NE_LEGACY` | members aged 2+ | the previous index, with all coding errors fixed, kept for comparison |
 
-No other variable enters the models.
+Note: with the fixed norm, `IEA < 1` means that **at least one** adult has not
+completed secondary school. The literal "on average adults did not complete
+secondary school" is reported as `PE_ANIOS_PROM` (mean adult years < 12).
+
+Coding errors fixed with respect to the previous version: the household key is
+now `CODUSU + NRO_HOGAR`; the denominator counts only members with valid data;
+`CH14 = 98/99` and `CH12 = 9` are missing instead of being given maximal
+schooling; no `clip`, but range asserts; no data leakage; a single `SEED`;
+survey weights (`PONDERA`, `PONDIH`) in every descriptive statistic; income
+non-response treated as missing instead of zero income. The effect of each fix
+is quantified in `tablas/cambios_ne_por_correccion`.
 
 ---
 
-## ⚙️ Main features
+## 📦 Contents of the results ZIP (`outputs/`)
 
-- ✅ Automatic download and validation of EPH datasets (`pyeph`)
-- 🧹 Cleaning and filtering of variables according to the valid ranges in the official documentation
-- 🧠 Computation of attained schooling (`EDA_ESC`), expected schooling (`EDA_ESP`) and the age-adjusted education index (`IEAE`)
-- 🏡 Aggregation of indicators at the household level (age, gender, illiteracy, employment, overcrowding, etc.)
-- 📈 Regression models: `Lasso`, `Ridge`, `ElasticNet`, `Random Forest`, `SVR`, `XGBoost`, `KNN`
-- 🧮 Binary classification of educational poverty (`PE = 1` if `NE < τ`, with `τ` = median of NE) using `Logistic Regression`, `RandomForestClassifier`, `SVM`, `XGBoostClassifier`, `KNN`
-- 📊 Visualisation: histograms, KDE plots, ROC and PR curves, correlation matrices (figures saved in English at 600 dpi)
-- 🔍 Interpretability with SHAP (regression and classification)
-- 🧪 Performance metrics: `R²`, `RMSE`, `MAE`, `accuracy`, `precision`, `recall`, `F1-score`, `AUC`, `AP`
-- 🔁 10-fold cross-validation on the full sample for both regression and classification
-- 🧪 Robustness analysis of the educational-poverty threshold τ ∈ {0.70, 0.75, 0.78, 0.83}
-- 📉 Bivariate regression of NE on ANALFABET, with and without controls (suppression effect)
+| Path | Content |
+|---|---|
+| `00_LEEME.md` | Manifest (Spanish): every file, the paper section it feeds, exact index definitions, methodological decisions, **assumptions to be validated by the author** and the changes with respect to the previous version |
+| `resultados_clave.json` | Every citable scalar (N, means, shares, metrics, correlations, reclassification rates, income-poverty cross-tabs…), 4 decimals |
+| `config_ejecucion.json` | Period, SEED, all parameters, package versions, commit hash, date and time |
+| `validaciones.txt` | N of households and persons at every step, key uniqueness, special-code counts, years-of-schooling × `NIVEL_ED` cross-tab, index ranges, pytest result |
+| `diccionario_variables.csv` | Variable, definition, EPH source and construction |
+| `tablas/` | Every table as `.csv` (unrounded) and `.tex` (booktabs, English labels, 3 decimals, suggested `\caption` and `\label`) |
+| `figuras/` | PNG figures at 300 dpi with English labels |
+| `datos/base_hogar_final.parquet` | One row per household with all indices, flags and predictors |
+| `datos/base_persona_final.parquet` | One row per person with years of schooling, individual IEA/ITE and flags |
 
-### Evaluation protocol
-
-To keep the manuscript consistent with the public code, the models use a
-**75/25 train/test split** (non-stratified), **10-fold cross-validation over
-the full sample** for model comparison, an **inner 5-fold CV** to tune the
-penalised linear methods (`LassoCV`, `RidgeCV`, `ElasticNetCV`), a **grid
-search** only for the Random Forest classifier, and a **fixed `k = 5`** for
-KNN. All models use the same `random_state` for replicability.
+Main analyses: weighted descriptives and a composition decomposition of the old
+age gradient (4.1); sensitivity of the aggregation (Spearman/Kendall matrices,
+reclassification rates, agglomerate-ranking stability, adult age cut-off,
+tertiary duration, incomplete-household rule) (4.2); value added with respect to
+INDEC income poverty (4.3); predictive models with and without income — Ridge,
+LASSO, Elastic Net, Random Forest, SVR/SVM, XGBoost, KNN, Logit — with nested CV,
+HC1 inference, odds ratios per SD, average marginal effects, SHAP and ROC/PR
+curves (4.4); test–retest stability in the rotating panel (4.5); and the
+2004–2024 series flagged for INDEC's 2007–2015 caution note (4.6).
 
 ---
 
@@ -67,105 +96,30 @@ KNN. All models use the same `random_state` for replicability.
 
 ```text
 ├── scripts/
-│   └── prediccion_nivel_educativo.ipynb   # full pipeline (Colab-ready)
-├── outputs/
-│   └── all results generated by the notebook (see below)
-├── document/
-│   ├── EPH_registro_4T2023.pdf             # variable dictionary
-│   ├── EPH_consideraciones_metodologicas_2t20.pdf
-│   ├── EPH_nota_metodologica_1_trim_2019.pdf
-│   └── reference datasets (df_*.xlsx)
+│   ├── pipeline_paper.ipynb        # orchestrator notebook (Colab-ready)
+│   ├── generar_notebook.py         # regenerates the notebook
+│   └── legacy/                     # notebooks and outputs of the previous version
+├── src/nivel_educativo/            # package: config, descarga, limpieza, escolaridad,
+│                                   # agregacion, privacion, pobreza_ingresos, modelos,
+│                                   # sensibilidad, reportes, ... (one small module each)
+├── tests/                          # pytest: schooling mapping and household aggregation
+├── data/                           # official inputs (INDEC baskets, adult-equivalent table)
+├── document/                       # EPH record layouts (2023Q4, 2024Q4) and notes
+└── requirements.txt                # pinned versions
 ```
-
-### Contents of `outputs/`
-
-Generated automatically when the notebook is run:
-
-**Tables (LaTeX `.tex`, `booktabs`, English labels; CSV where applicable)**
-
-| File | Content |
-|------|---------|
-| `desempeño_regresion.tex` | Regression performance (R², RMSE, MAE), test set |
-| `cv_regresion.tex` | 10-fold CV of the regression models (mean ± sd) |
-| `desempeño_clasificacion.tex` | Classification performance at τ = 0.78 |
-| `cv_clasificacion.tex` / `.csv` | 10-fold CV of the classification models (mean ± sd) |
-| `robustez_umbral.tex` / `.csv` | Robustness across τ ∈ {0.70, 0.75, 0.78, 0.83} |
-| `auc_ap.tex` / `.csv` | AUC and average precision (AP) per classifier |
-| `logit_odds.tex` | Logit coefficients and odds ratios (top 10) |
-| `shap_regresion.tex` | Top 10 predictors by mean absolute SHAP (regression) |
-| `shap_clasificacion.tex` | Top 10 predictors by mean absolute SHAP (classification) |
-| `analfabet_biv.tex` / `.txt` | Bivariate OLS of NE on ANALFABET (suppression effect) |
-
-**Figures (PNG, 600 dpi, English labels)**
-
-`distribucion_NE_general.png`, `distribucion_NE_por_region.png`,
-`distribucion_NE_por_aglomerado.png`, `distribucion_NE_por_EDA.png`,
-`distribucion_NE_por_deciles_IPCF.png`, `curva_ROC_modelos.png`,
-`curva_PR_modelos.png`.
-
-**Processed datasets**
-
-`df_hogar_2024T4.xlsx`, `df_individual_2024T4.xlsx`,
-`df_modelo_estimaciones_2024T4.xlsx`.
 
 ---
 
-## 🔁 Reproducibility
-
-The full pipeline lives in
-[`scripts/prediccion_nivel_educativo.ipynb`](scripts/prediccion_nivel_educativo.ipynb).
-The EPH data is downloaded automatically with `pyeph`, so nothing has to be
-downloaded by hand.
-
-### ▶️ Run on Google Colab (recommended)
-
-1. Click the badge [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/santiagoriverti/prediccion_nivel_educativo/blob/main/scripts/prediccion_nivel_educativo.ipynb) at the top of this README.
-2. Run all cells in order (`Runtime → Run all`). The first cell installs the dependencies that are not available by default in Colab:
-
-   ```python
-   !pip install --quiet pyeph scikit-learn openpyxl shap xgboost statsmodels jinja2
-   ```
-
-3. All results — tables (CSV and LaTeX), figures (PNG at 600 dpi) and processed datasets (xlsx) — are written to the `outputs/` folder of the Colab environment (file panel on the left), from where they can be downloaded.
-
-### 💻 Run locally
-
-Requires Python 3.10 or higher.
+## 💻 Run locally
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/santiagoriverti/prediccion_nivel_educativo.git
 cd prediccion_nivel_educativo
-
-# 2. (Optional) Create a virtual environment
-python -m venv .venv
-# Windows: .venv\Scripts\activate | Linux/Mac: source .venv/bin/activate
-
-# 3. Install dependencies
-pip install pyeph scikit-learn openpyxl shap xgboost statsmodels jinja2 pandas numpy matplotlib seaborn scipy jupyter
-
-# 4. Open the notebook
-jupyter notebook scripts/prediccion_nivel_educativo.ipynb
+python -m venv .venv            # Windows: .venv\Scripts\activate
+pip install -r requirements.txt jupyter
+python -m pytest -q tests
+jupyter notebook scripts/pipeline_paper.ipynb   # then Run all
 ```
 
-All results (tables, figures and processed datasets) are written to an
-`outputs/` folder created in the working directory from which the notebook is
-run.
-
----
-
-## 🗂️ Git workflow
-
-```bash
-# Clone
-git clone https://github.com/santiagoriverti/prediccion_nivel_educativo.git
-
-# Update the local copy
-git pull
-
-# Publish changes to the main branch
-git status
-git add .
-git commit -m "your message"
-git push origin main
-```
+EPH microdata are cached in `data_cache/` (git-ignored) and are never exported.
+Results go to `outputs/` and `resultados_paper_YYYYMMDD.zip`.

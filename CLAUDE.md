@@ -1,32 +1,49 @@
 # Instrucciones del proyecto — prediccion_nivel_educativo
 
-Código del paper académico (TFM) sobre predicción del nivel educativo ajustado
-por edad (NE) en hogares urbanos argentinos, con microdatos de la EPH (INDEC)
-y modelos de machine learning.
+Código del paper "Educational Attainment and Educational Poverty in Argentine
+Households: An Age-Adjusted Index and Machine Learning Approach" (EPH, INDEC).
+Rechazado en Education Economics; se rediseñó el índice (componente adulto IEA,
+componente infantil ITE, privación estilo Alkire-Foster) para reenviarlo a una
+revista de medición (p. ej. Social Indicators Research).
 
 ## Convenciones
 
-- **Comentarios y commits en español.** Mantener el estilo de banners
-  `# ====` / `# ----` del notebook existente.
+- **Comentarios y commits en español.** Banners `# ====` / `# ----`.
 - **NUNCA agregar `Co-Authored-By: Claude`** ni otra atribución de Claude en
   commits o PRs. Todos los commits van solo con el usuario Santiago Riverti.
-- Todos los resultados (tablas CSV/LaTeX, gráficos a 600 dpi y bases
-  procesadas) van a la carpeta `outputs/`.
+- Todo número que vaya al paper sale del ZIP de resultados
+  (`resultados_paper_AAAAMMDD.zip`, carpeta `outputs/`). Nada se tipea a mano.
+- No inventar valores oficiales (canastas, códigos): si falta un insumo, el
+  pipeline falla con un mensaje claro.
 - Este archivo y `.claude/memoria.md` están versionados. Los scripts
   operativos de `.claude/` (push.ps1, runner, logs) son solo locales,
   excluidos vía `.git/info/exclude`.
 
 ## Estructura
 
-- `scripts/prediccion_nivel_educativo.ipynb` — pipeline completo (40 celdas):
-  descarga EPH con pyeph (configurada en 2024T4), procesamiento, estadística
-  descriptiva, regresión (sección 5) y clasificación (sección 6).
-- `scripts/analisis_NE.ipynb` — notebook secundario de análisis.
-- `document/` — PDFs metodológicos de la EPH y bases de referencia 2023T4
-  exportadas a Excel (`df_modelo_estimaciones_2023T4.xlsx` sirve para probar
-  código sin descargar datos).
-- `outputs/` — tablas generadas al ejecutar el notebook (solo `.gitkeep`
-  commiteado).
+- `src/nivel_educativo/` — paquete con módulos chicos y testeables:
+  `config` (todos los parámetros y supuestos), `descarga` (pyeph + caché
+  parquet en `data_cache/`), `limpieza`, `escolaridad`, `agregacion`,
+  `privacion`, `construccion` (arma bases persona y hogar), `legacy` (réplica
+  del NE viejo y efecto de cada corrección), `pobreza_ingresos`, `ponderados`,
+  `descriptivos`, `sensibilidad`, `modelos`, `panel`, `serie`, `ejemplo`,
+  `reportes` (Exportador), `manifiesto`, `validacion`, `pipeline`
+  (una función por sección del notebook).
+- `scripts/pipeline_paper.ipynb` — notebook orquestador corto (Colab-ready).
+  Se genera con `python scripts/generar_notebook.py` (no editar el .ipynb a mano).
+- `scripts/legacy/` — notebooks y outputs de la versión anterior (no se borran).
+- `tests/` — pytest (mapeo de escolaridad y agregaciones sobre casos sintéticos).
+- `data/` — insumos oficiales versionados: `canastas_4T2024.csv` (CBA/CBT
+  INDEC vía SSPM) y `adulto_equivalente.csv` (Metodología INDEC 22).
+- `document/` — diseños de registro EPH 4T2023 y 4T2024 y notas metodológicas.
+- `outputs/` y `data_cache/` — generados, no versionados.
+
+## Cómo correr
+
+- Tests: `python -m pytest -q tests`
+- Pipeline completo local: ejecutar `scripts/pipeline_paper.ipynb` (Run all) o
+  con nbclient. Escribe `outputs/` y `resultados_paper_AAAAMMDD.zip` en la raíz.
+- En Windows usar `$env:PYTHONUTF8='1'`.
 
 ## Cómo pushear desde esta máquina
 
@@ -36,5 +53,4 @@ credencial vencida del Credential Manager.
 
 ## Estado y pendientes
 
-Ver `.claude/memoria.md` para el estado detallado de la sesión, hallazgos
-empíricos y pendientes.
+Ver `.claude/memoria.md`.
