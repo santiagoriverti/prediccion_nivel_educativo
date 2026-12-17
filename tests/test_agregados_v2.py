@@ -118,3 +118,23 @@ def test_calibracion_perfecta():
 ])
 def test_notacion_paper(entrada, salida):
     assert notacion.a_paper(entrada) == salida
+
+
+# ------------------------------------------------------------
+# Comparación con los escalares de la versión anterior
+# ------------------------------------------------------------
+def test_comparar_version_anterior(tmp_path):
+    import json
+    from types import SimpleNamespace
+    from nivel_educativo import pipeline
+    from nivel_educativo.validacion import Registro, ValidacionError
+    ruta = tmp_path / "viejo.json"
+    ruta.write_text(json.dumps({"a": 0.1235, "b": 3, "tiempo_total_segundos": 10.0}), encoding="utf-8")
+    ctx = SimpleNamespace(reg=Registro(), exp=SimpleNamespace(
+        claves={"a": 0.12349999, "b": 3, "tiempo_total_segundos": 99.0, "nueva": 1}))
+    r = pipeline.comparar_version_anterior(ctx, ruta)
+    assert r["difieren"] == [] and r["faltan"] == [] and r["nuevas"] == ["nueva"]
+    ctx.exp.claves["b"] = 4
+    with pytest.raises(ValidacionError):
+        pipeline.comparar_version_anterior(ctx, ruta)
+    assert "DIFERENCIA b" in ctx.reg.texto()

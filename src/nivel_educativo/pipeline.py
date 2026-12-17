@@ -587,8 +587,50 @@ def seccion_tests(ctx: Contexto) -> Contexto:
     return ctx
 
 
+# Escalares que pueden cambiar entre corridas sin que cambie ningún resultado
+CLAVES_VARIABLES = {"tiempo_total_segundos"}
+
+
+def comparar_version_anterior(ctx: Contexto, ruta=None) -> dict:
+    """
+    Compara los escalares actuales con el resultados_clave.json de la versión anterior
+    (scripts/legacy/resultados_clave_20261217.json). Anota en validaciones.txt cada
+    diferencia y las claves nuevas; afirma que no hay diferencias inesperadas.
+    """
+    import json
+    from .reportes import _num
+    ruta = ruta or (config.RAIZ / "scripts" / "legacy" / "resultados_clave_20261217.json")
+    reg = ctx.reg
+    reg.seccion("AGREGADOS V2: ESCALARES DE LA VERSIÓN ANTERIOR (resultados_clave_20261217.json)")
+    if not ruta.exists():
+        reg.nota(f"No se encontró {ruta}: se omite la comparación.")
+        return {}
+    viejo = json.loads(ruta.read_text(encoding="utf-8"))
+    nuevo = {k: _num(v) for k, v in ctx.exp.claves.items()}
+    faltan = sorted(k for k in viejo if k not in nuevo)
+    difieren = sorted(k for k in viejo if k in nuevo and viejo[k] != nuevo[k] and k not in CLAVES_VARIABLES)
+    nuevas = sorted(k for k in nuevo if k not in viejo)
+    reg.nota(f"Claves en la versión anterior: {len(viejo)}; iguales: {len(viejo) - len(faltan) - len(difieren)}; "
+             f"con distinto valor: {len(difieren)}; ausentes ahora: {len(faltan)}; "
+             f"excluidas por variar entre corridas: {sorted(CLAVES_VARIABLES)}.")
+    for k in difieren:
+        reg.nota(f"  DIFERENCIA {k}: anterior {viejo[k]} -> actual {nuevo[k]}")
+    for k in faltan:
+        reg.nota(f"  AUSENTE {k} (anterior {viejo[k]})")
+    reg.nota(f"Claves nuevas (agregados v2): {len(nuevas)}")
+    reg.afirmar(not difieren and not faltan,
+                "Todos los escalares de la versión anterior se mantienen idénticos (4 decimales)")
+    return {"difieren": difieren, "faltan": faltan, "nuevas": nuevas}
+
+
 def seccion_exportar(ctx: Contexto):
     exp, base, per = ctx.exp, ctx.base, ctx.per
+    exp.escalar("tiempo_total_segundos", time.time() - ctx.t0)
+    try:
+        ctx.info["comparacion_anterior"] = comparar_version_anterior(ctx)
+    except Exception as e:        # se anota y se sigue: el ZIP se genera igual para poder revisar
+        ctx.reg.nota(f"FALLA en la comparación con la versión anterior: {e}")
+        print("ATENCIÓN:", e)
     cols_per = [c for c in per.columns if c not in ("ITF", "IPCF")]
     exp.datos(base, "base_hogar_final", "Una fila por hogar (CODUSU + NRO_HOGAR) con todos los índices, "
                                         "flags, predictores y pobreza por ingresos", "Datos")
@@ -600,7 +642,6 @@ def seccion_exportar(ctx: Contexto):
     exp._registrar(ruta, "Variable, definición, fuente EPH y construcción", "Datos")
     exp.texto(ctx.reg.texto(), "validaciones.txt", "N por paso de filtrado, claves, casos especiales, "
                                                    "tabla ANIOS_ESC x NIVEL_ED, rangos y pytest", "Validaciones")
-    exp.escalar("tiempo_total_segundos", time.time() - ctx.t0)
     exp.escribir_config({"tiempos_por_seccion_segundos": ctx.tiempos})
     exp.escribir_json()
     manifiesto.escribir_leeme(exp, ctx)

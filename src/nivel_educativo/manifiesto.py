@@ -154,6 +154,96 @@ def _v(exp, clave, fmt="{:.4f}"):
     return fmt.format(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v)
 
 
+def _rango(exp, prefijo, sufijo):
+    v = [x for k, x in exp.claves.items() if k.startswith(prefijo) and k.endswith(sufijo) and isinstance(x, (int, float))]
+    return (min(v), max(v)) if v else (float("nan"), float("nan"))
+
+
+def _agregados_v2(a, exp, ctx):
+    """Sección 'Agregados v2' y tabla de equivalencias de notación."""
+    from .notacion import EQUIVALENCIAS
+    a("## 3b. Notación del paper (tablas y figuras)\n")
+    a("Todas las tablas (.csv y .tex) y figuras usan la notación del paper. Las **claves** de `resultados_clave.json` "
+      "y los nombres de columnas de las bases parquet conservan los nombres internos del pipeline.\n")
+    a("| Pipeline (código, claves JSON, parquet) | Paper (tablas y figuras) |")
+    a("|---|---|")
+    for i, e in EQUIVALENCIAS:
+        a(f"| `{i}` | {e} |")
+    a("")
+
+    a("## 3c. Agregados v2\n")
+    a("Agregados sobre el pipeline sin cambiar ningún índice, la muestra, la SEED ni los modelos: todos los escalares "
+      "de la versión anterior se comparan contra `scripts/legacy/resultados_clave_20261217.json` en `validaciones.txt`.\n")
+
+    a("### 1. Hogares C y D del ejemplo ilustrativo (sección de medición)\n")
+    a("C: dos adultos de 38 y 40 años con primaria completa, sin hijos. D: los mismos adultos más tres hijos de 6, 9 y "
+      "12 años en 1.er, 4.º y 7.º grado sin rezago (CH14 = 0, 3 y 6; no hizo falta ajustar CH14). Se calculan con el "
+      "mismo código que A y B (`tablas/ejemplo_ilustrativo`, `tablas/ejemplo_ilustrativo_personas`, claves "
+      "`ejemplo_hogarC_*` / `ejemplo_hogarD_*`).\n")
+    a("| | Hogar C | Hogar D |")
+    a("|---|---:|---:|")
+    for et, k in [("IEA (AEA)", "IEA (main: fixed norm, mean)"), ("NE legacy", "NE (legacy, corrected)"),
+                  ("ITE (STI)", "School trajectory index (ITE)"), ("IEH w = 0,7 (HEI)", "Composite index (IEH, w = 0.7)"),
+                  ("PRIV_ADULTA (ADep)", "Adult deprivation"), ("PE_NUEVA (ED union)", "Educational deprivation (union)")]:
+        a(f"| {et} | {_v(exp, f'ejemplo_hogarC_{k}')} | {_v(exp, f'ejemplo_hogarD_{k}')} |")
+    a("\nCómo leerlo: los dos hogares tienen exactamente los mismos adultos, así que su logro educativo adulto es "
+      "idéntico (IEA = 7/12). El NE viejo de D es mucho más alto solo porque los chicos con trayectoria normal tienen "
+      "IEAE cercano a 1 y suben el promedio del hogar: es el sesgo de composición que motiva el índice nuevo. El ITE "
+      "separa la trayectoria de los chicos (D = 1; C no tiene componente infantil).\n")
+
+    a("### 2. Sensibilidad de los cortes de cohorte (4.2)\n")
+    lo, hi = _rango(exp, "sens_cohorte_desplaz_", "_pct_reclasificados")
+    sp_lo, sp_hi = _rango(exp, "sens_cohorte_desplaz_", "_spearman_vs_cohorte_base")
+    a("Se recalcula `IEA_COH_MEDIA` desplazando los dos cortes internos de año de nacimiento (1983/1984 y 1993/1994) "
+      "en −2, −1, +1 y +2 años (`tablas/sensibilidad_cortes_cohorte`, claves `sens_cohorte_desplaz_<m|p><k>_*`; "
+      "`m` = negativo, `p` = positivo). Para cada desplazamiento: media ponderada, Spearman con la cohorte base y con "
+      "el IEA principal, % de hogares con IEA_COH < 1, % reclasificados frente a la base (ponderado) y la media por "
+      "tramo de edad de las personas. Un assert verifica que el IEA principal y la muestra no cambian.\n")
+    a(f"Resultado: la reclasificación frente a la cohorte base va de {lo:.2f} % a {hi:.2f} % y el Spearman con la base "
+      f"de {sp_lo:.4f} a {sp_hi:.4f}. Cómo leerlo: si es baja, la elección exacta del año de corte no condiciona las "
+      "conclusiones de la variante por cohorte; los cambios se concentran en los tramos 25-34 y 35-44, que son los "
+      "nacidos cerca de los cortes.\n")
+
+    a("### 3. Intervalos de confianza por bootstrap (4.1-4.3)\n")
+    a(f"Bootstrap de hogares con {config.N_BOOTSTRAP} réplicas (SEED = {config.SEED}; `config.N_BOOTSTRAP`): se "
+      "remuestrean hogares con reposición (cada hogar con todos sus miembros) y se recalcula cada estadístico ponderado "
+      "(PONDERA; PONDIH para ingresos). IC del 95 % por percentiles y error estándar = desvío de las réplicas "
+      "(`tablas/intervalos_confianza_bootstrap`, claves `ic95_<estadístico>_inf` / `_sup` / `_ee`). Un control "
+      "verifica que la estimación puntual de cada estadístico reproduce la del pipeline.\n")
+    a("**Advertencia:** la base pública de la EPH no trae los conglomerados ni los estratos del diseño muestral, así que "
+      "estos intervalos son **aproximados**: no reflejan la correlación dentro de los conglomerados ni la "
+      "estratificación y **probablemente subestiman la varianza** (los IC reales son más anchos). Conviene "
+      "presentarlos como tales en el paper.\n")
+    for et, k in [("IEA medio", "media_IEA"), ("PE_NUEVA", "prop_PE_NUEVA"), ("Pobreza por ingresos, personas (%)", "pobreza_personas"),
+                  ("% de hogares con PE_NUEVA no pobres", "focal_PE_NUEVA_no_pobres"), ("Spearman IEA-IPCF", "spearman_IEA_IPCF")]:
+        a(f"- {et}: IC 95 % [{_v(exp, f'ic95_{k}_inf')}, {_v(exp, f'ic95_{k}_sup')}]")
+    a("")
+
+    a("### 4. Focalización y calibración de la clasificación de PE_NUEVA (4.4)\n")
+    a("Con prevalencia ≈ 27 % y umbral 0,5 los clasificadores tienen recall bajo, lo que no dice cuán útiles son para "
+      "focalizar. Sobre el conjunto de test y con los modelos ya entrenados (sin reentrenar):\n")
+    a("- **Cobertura** (`tablas/focalizacion_cobertura_con_ingreso`, `..._sin_ingreso`; figura "
+      "`figuras/curva_focalizacion_pe_nueva.png`): se ordenan los hogares por riesgo predicho (SVM: puntaje de decisión) "
+      "y se cubre el 10, 20, 25, 30 y 40 % de mayor riesgo. Recall = % de los privados cubiertos; precisión = % de "
+      "privados entre los cubiertos; lift = precisión / prevalencia (1 = azar). La **regla de IPCF** cubre primero a los "
+      "hogares de menor ingreso per cápita: compara directamente con focalizar por ingreso. Claves "
+      "`focal_<especificación>_<modelo>_cob<k>_recall|precision|lift` y `focal_regla_ipcf_cob<k>_*`.")
+    a("- **Umbral de prevalencia** (`tablas/umbral_prevalencia`): se marcan tantos hogares como privados hay; por "
+      "construcción precisión = recall = F1. Claves `umbral_prev_<especificación>_<modelo>_*`.")
+    a("- **Calibración** (`tablas/calibracion`, `tablas/calibracion_bins`, `figuras/calibracion_pe_nueva.png`): curva con "
+      "10 bins por deciles de la probabilidad predicha (Logit, RF, XGBoost); pendiente (1 = calibrado; < 1 = "
+      "predicciones demasiado extremas; > 1 = demasiado moderadas) e intercepto (0 = calibrado en promedio). Claves "
+      "`calib_<especificación>_<modelo>_pendiente|intercepto`.\n")
+    a(f"Resultado clave: al 25 % de cobertura, el recall de XGBoost es "
+      f"{_v(exp, 'focal_con_ingreso_XGBoost_cob25_recall')} con ingreso y {_v(exp, 'focal_sin_ingreso_XGBoost_cob25_recall')} "
+      f"sin ingreso, frente a {_v(exp, 'focal_regla_ipcf_cob25_recall')} con la regla de IPCF. Cómo leerlo: un modelo con "
+      "variables sociodemográficas encuentra más hogares privados que focalizar por ingreso con la misma cobertura, "
+      "aun sin usar el ingreso.\n")
+
+    a("### 5. Notación del paper\n")
+    a("Ver la sección 3b: tablas y figuras usan AEA, STI, HEI, ADep, CDep, ED y NE (legacy).\n")
+
+
 def escribir_leeme(exp, ctx):
     p = config.PARAMETROS
     L = []
@@ -276,9 +366,14 @@ def escribir_leeme(exp, ctx):
     a(f"| XGBoost clasificación: AUC test | 0,7812 | {_v(exp, 'clf_PE_NUEVA_con_ingreso_XGBoost_test_AUC')} |")
     a("")
 
+    _agregados_v2(a, exp, ctx)
+
     a("## 4. SUPUESTOS A VALIDAR POR EL AUTOR\n")
     for s in config.SUPUESTOS:
         a(f"- [ ] {s}")
+    a("- [ ] **Agregados v2:**")
+    for s in config.SUPUESTOS_V2:
+        a(f"    - [ ] {s}")
     a("- [ ] Cortes de cohorte (detalle):")
     for d, h, n, ley in config.NORMAS_COHORTE:
         a(f"    - nacidos {d if d > 1800 else '...'}–{h if h < 2100 else '...'}: {n} años — {ley}")
@@ -304,7 +399,10 @@ def escribir_leeme(exp, ctx):
       "sensibilidad a parámetros; `pct_pobreza_*` pobreza por ingresos (%); `pct_*_no_pobres` / `pct_pobres_sin_*` "
       "focalización; `reg_*` / `clf_*` métricas de modelos (`_test_` o `_cv_..._mean/_std`); `aporte_ingreso_*` "
       "diferencias con y sin ingreso; `ols_*`, `logit_*` inferencia (OR por desvío, AME); `shap_*` ranking de |SHAP|; "
-      "`robustez_*`, `umbral_*` robustez; `panel_*` estabilidad test-retest; `serie_*` variaciones 2004-2024.\n")
+      "`robustez_*`, `umbral_*` robustez; `panel_*` estabilidad test-retest; `serie_*` variaciones 2004-2024. "
+      "Agregados v2: `ejemplo_hogarC_*` / `ejemplo_hogarD_*`; `sens_cohorte_desplaz_*` sensibilidad de cortes de "
+      "cohorte; `ic95_*_inf|_sup|_ee` IC bootstrap; `focal_*` focalización por cobertura; `umbral_prev_*` umbral de "
+      "prevalencia; `calib_*` calibración.\n")
     if exp.desc_claves:
         a("Descripciones adicionales:\n")
         for k, d in sorted(exp.desc_claves.items()):
