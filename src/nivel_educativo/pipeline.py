@@ -291,6 +291,26 @@ def seccion_pobreza_ingresos(ctx: Contexto) -> Contexto:
 
 
 # ============================================================
+# 5b. Agregados v2: intervalos de confianza por bootstrap de hogares
+# ============================================================
+def seccion_bootstrap(ctx: Contexto) -> Contexto:
+    from . import bootstrap
+    t = time.time()
+    ctx.reg.seccion(f"BOOTSTRAP DE HOGARES ({config.N_BOOTSTRAP} réplicas, SEED = {config.SEED})")
+    tab, esc = bootstrap.bootstrap(ctx.base, ctx.per, reg=ctx.reg)
+    ctx.exp.tabla(tab, "intervalos_confianza_bootstrap",
+                  f"Approximate 95% confidence intervals (household bootstrap, {config.N_BOOTSTRAP} replicates, "
+                  f"percentile method; ignores clustering and stratification)",
+                  "IC del 95 % por percentiles y error estándar bootstrap de medias, proporciones, pobreza por "
+                  "ingresos, focalización, IEA por tramo de edad y región y Spearman IEA-IPCF",
+                  "4.1-4.3 (precisión de las estimaciones)")
+    ctx.exp.escalares(esc)
+    ctx.info["bootstrap"] = tab
+    _t(ctx, "bootstrap", t)
+    return ctx
+
+
+# ============================================================
 # 6. Modelos predictivos
 # ============================================================
 def _exportar_eval(exp, res, nombre, titulo, S, prefijo):
@@ -427,6 +447,76 @@ def seccion_modelos(ctx: Contexto) -> Contexto:
         exp.escalar(f"umbral_{tau:.2f}_prevalencia", f["Prevalence"])
     ctx.info["modelos"] = resultados
     _t(ctx, "modelos", t0)
+    return ctx
+
+
+# ============================================================
+# 6b. Agregados v2: focalización y calibración (PE_NUEVA, test set)
+# ============================================================
+def seccion_focalizacion(ctx: Contexto) -> Contexto:
+    """Usa los clasificadores ya entrenados en seccion_modelos (no reentrena)."""
+    from . import focalizacion as F
+    t = time.time()
+    exp = ctx.exp
+    S = "4.4 Modelos predictivos (focalización y calibración)"
+    b = modelos.muestra_modelos(ctx.base, "PE_NUEVA")
+    salidas, prev, calib, bins, reglas = {}, [], [], [], {}
+    for spec, titulo in [("con_ingreso", "With income"), ("sin_ingreso", "Without income")]:
+        res = ctx.info["modelos"][("PE_NUEVA", spec)]
+        ipcf = b.loc[res["X_test"].index, "IPCF"].to_numpy()
+        ctx.reg.afirmar(bool(np.isfinite(ipcf).all()), f"Focalización ({spec}): IPCF disponible en todo el test")
+        s = F.evaluar_focalizacion(res, ipcf)
+        salidas[titulo] = s
+        cob = s["cobertura"]
+        exp.tabla(cob, f"focalizacion_cobertura_{spec}",
+                  f"Targeting by coverage, PE (union), {titulo.lower()} (test set, households ranked by predicted risk)",
+                  "Recall, precisión y lift al cubrir el 10-40 % de hogares de mayor riesgo; incluye la regla de "
+                  "focalizar por menor IPCF", S)
+        for (mod, c), r in cob.iterrows():
+            k = int(round(100 * c))
+            if mod == F.REGLA_IPCF:
+                reglas.setdefault(k, []).append((r["Recall"], r["Precision"], r["Lift"]))
+                continue
+            for met in ["Recall", "Precision", "Lift"]:
+                exp.escalar(f"focal_{spec}_{mod.replace(' ', '')}_cob{k}_{met.lower()}", r[met])
+        p = s["prevalencia"].assign(Specification=titulo).reset_index().set_index(["Specification", "Model"])
+        prev.append(p)
+        for mod, r in s["prevalencia"].iterrows():
+            nombre = "regla_ipcf" if mod == F.REGLA_IPCF else mod.replace(" ", "")
+            for met in ["Precision", "Recall", "F1"]:
+                exp.escalar(f"umbral_prev_{spec}_{nombre}_{met.lower()}", r[met])
+        c = s["calibracion"].assign(Specification=titulo).reset_index().set_index(["Specification", "Model"])
+        calib.append(c)
+        for mod, r in s["calibracion"].iterrows():
+            exp.escalar(f"calib_{spec}_{mod.replace(' ', '')}_pendiente", r["Calibration slope"])
+            exp.escalar(f"calib_{spec}_{mod.replace(' ', '')}_intercepto", r["Calibration intercept"])
+        for mod, tb in s["bins"].items():
+            bins.append(tb.assign(Specification=titulo, Model=mod).reset_index()
+                        .set_index(["Specification", "Model", tb.index.name]))
+    # La regla de IPCF no depende de la especificación (mismo test set): se exporta una vez
+    for k, v in reglas.items():
+        ctx.reg.afirmar(len(set(v)) == 1, f"Regla IPCF, cobertura {k} %: idéntica con y sin ingreso (mismo test)")
+        for met, x in zip(["recall", "precision", "lift"], v[0]):
+            exp.escalar(f"focal_regla_ipcf_cob{k}_{met}", x)
+    exp.tabla(pd.concat(prev), "umbral_prevalencia",
+              "Classification at the prevalence-matching threshold (flag as many households as are deprived)",
+              "Precisión, recall y F1 de cada modelo cuando se marca al k % = prevalencia (por construcción "
+              "precisión = recall = F1)", S)
+    exp.tabla(pd.concat(calib), "calibracion",
+              "Calibration of predicted probabilities, PE (union) (test set)",
+              "Pendiente e intercepto de calibración (logística de y sobre logit(p); intercepto con offset)", S)
+    exp.tabla(pd.concat(bins), "calibracion_bins", "Calibration curves: decile bins of predicted probability",
+              "Curva de calibración: probabilidad media predicha y tasa observada por decil", S)
+    exp.figura(F.fig_focalizacion(salidas), "curva_focalizacion_pe_nueva",
+               "Recall vs cobertura (modelos y regla de menor IPCF, con y sin ingreso)", S)
+    exp.figura(F.fig_calibracion(salidas), "calibracion_pe_nueva",
+               "Curvas de calibración de Logit, RF y XGBoost, con y sin ingreso", S)
+    ctx.info["focalizacion"] = salidas
+    for titulo, s in salidas.items():
+        r = s["cobertura"].loc[("XGBoost", 0.25), "Recall"]
+        print(f"  {titulo}: recall XGBoost al 25 % de cobertura = {r:.3f}")
+    print(f"  Regla IPCF: recall al 25 % = {reglas[25][0][0]:.3f}")
+    _t(ctx, "focalizacion", t)
     return ctx
 
 
