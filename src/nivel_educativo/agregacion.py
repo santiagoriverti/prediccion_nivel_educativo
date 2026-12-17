@@ -155,8 +155,11 @@ def variables_hogar(per: pd.DataFrame, hog: pd.DataFrame) -> pd.DataFrame:
     hv = pd.DataFrame(index=h.index)
     hv["HAC"] = (h["IX_TOT"] / h["II2"]).where(h["II2"].between(1, 50))
     vii = [c for c in ["VII1_1", "VII1_2", "VII2_1", "VII2_2", "VII2_3", "VII2_4"] if c in h.columns]
-    vals = h[vii].where(h[vii].apply(lambda s: s.between(1, 50)))
-    personas = vals.apply(lambda fila: fila.dropna().nunique(), axis=1)
+    if vii:
+        vals = h[vii].where(h[vii].apply(lambda s: s.between(1, 50)))
+        personas = vals.apply(lambda fila: fila.dropna().nunique(), axis=1).astype(float)
+    else:
+        personas = pd.Series(np.nan, index=h.index)
     hv["PERSONAS_TAREAS"] = personas
     hv["INDICE_CARGA_COMPARTIDA"] = personas / h["IX_TOT"]
     return out.join(hv, how="outer")

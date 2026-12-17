@@ -7,8 +7,9 @@
 * PRIV_INFANTIL: al menos un chico de 6-17 no asiste o tiene rezago >= 2 años.
 * PE_NUEVA = PRIV_ADULTA o PRIV_INFANTIL (unión, principal);
   PE_NUEVA_INTER = PRIV_ADULTA y PRIV_INFANTIL (intersección, robustez).
-* Pobreza educativa por umbral continuo sobre IEA: absoluto (IEA < 1, principal)
-  y mediana ponderada (para comparar con la versión anterior del paper).
+* Pobreza educativa por umbral continuo sobre IEA: absoluto (IEA < 1, principal:
+  al menos un adulto sin secundaria completa) y mediana ponderada (comparación con la
+  versión anterior). Variante literal PE_ANIOS_PROM: años promedio de los adultos < 12.
 """
 from __future__ import annotations
 
@@ -54,4 +55,7 @@ def pobreza_educativa(base: pd.DataFrame, p: Parametros = config.PARAMETROS,
     base["PE_IEA_ABS"] = (iea < p.umbral_absoluto_iea).astype(float).where(iea.notna())
     base["PE_IEA_MEDIANA"] = (iea < mediana).astype(float).where(iea.notna())
     base["PE_IEA"] = base["PE_IEA_ABS"] if p.umbral_principal == "absoluto" else base["PE_IEA_MEDIANA"]
+    # Lectura literal de "en promedio los adultos no completaron la secundaria"
+    anios = base["ANIOS_AD_MEDIA"]
+    base["PE_ANIOS_PROM"] = (anios < p.anios_secundaria).astype(float).where(anios.notna())
     return {"umbral_mediana_iea": mediana, "umbral_absoluto_iea": p.umbral_absoluto_iea}

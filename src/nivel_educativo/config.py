@@ -35,17 +35,22 @@ RUN_SERIE = True                         # serie 2004-2024 (descarga ~80 trimest
 SERIE_ANIOS = (2004, 2024)
 # Trimestres que el INDEC no publicó (EPH continua)
 TRIMESTRES_FALTANTES_CONOCIDOS = {(2007, 3), (2015, 3), (2015, 4), (2016, 1)}
-# Nota INDEC (Metodología 22, 2016, p. 14): series "publicadas con posterioridad
-# al primer trimestre de 2007 y hasta el cuarto trimestre de 2015 deben ser
-# consideradas con reservas".
-RESERVAS_DESDE = (2007, 2)
+# Nota INDEC sobre el período de emergencia estadística. Hay dos redacciones oficiales:
+#  (1) Advertencia de las bases EPH (anexo_informe_eph_23_08_16.pdf): series "publicadas con
+#      posterioridad a enero del 2007 y hasta diciembre 2015 deben ser consideradas con reservas,
+#      excepto las que ya hayan sido revisadas en 2016 y su difusión lo consigne expresamente".
+#  (2) Metodología INDEC 22 (2016, p. 14): "con posterioridad al primer trimestre de 2007 y hasta
+#      el cuarto trimestre de 2015".
+# Criterio conservador: se marcan todos los trimestres 2007T1-2015T4 (años 2007-2015).
+RESERVAS_DESDE = (2007, 1)
 RESERVAS_HASTA = (2015, 4)
 NOTA_RESERVAS = (
-    "INDEC (2016), La medición de la pobreza y la indigencia en la Argentina, "
-    "Metodología INDEC N.º 22, p. 14: las series publicadas con posterioridad al "
-    "primer trimestre de 2007 y hasta el cuarto trimestre de 2015 deben ser "
-    "consideradas con reservas (emergencia estadística, Decreto 55/2016). "
-    "https://www.indec.gob.ar/ftp/cuadros/sociedad/EPH_metodologia_22_pobreza.pdf"
+    "INDEC, advertencia sobre el uso de series estadísticas (bases EPH; "
+    "https://www.indec.gob.ar/ftp/cuadros/sociedad/anexo_informe_eph_23_08_16.pdf): las series publicadas "
+    "con posterioridad a enero de 2007 y hasta diciembre de 2015 deben ser consideradas con reservas, "
+    "excepto las revisadas en 2016 que lo consignen expresamente (decretos 181/15 y 55/16). Metodología "
+    "INDEC N.º 22 (2016, p. 14) lo expresa como 'con posterioridad al primer trimestre de 2007 y hasta el "
+    "cuarto trimestre de 2015'. El pipeline marca 2007T1-2015T4."
 )
 
 # ------------------------------------------------------------
@@ -124,7 +129,8 @@ class Parametros:
     excluir_incompletos: bool = True
 
     # --- Pobreza educativa por umbral continuo sobre IEA ---
-    umbral_absoluto_iea: float = 1.0      # IEA < 1: en promedio no completaron secundaria
+    umbral_absoluto_iea: float = 1.0      # IEA < 1: no todos los adultos completaron la secundaria
+    anios_secundaria: float = 12.0        # variante literal: años promedio de los adultos < 12
     umbral_principal: str = "absoluto"     # 'absoluto' (principal) o 'mediana'
 
     def duraciones(self) -> dict:
@@ -202,8 +208,11 @@ SUPUESTOS = [
     "los modelos con y sin ingreso se estiman sobre los hogares con respuesta de ingresos.",
     "Proporciones del hogar (FEM, DESOCUP, jubilados, estudiantes, nacidos en el exterior) se calculan "
     "sobre los miembros de 18 años y más; ANALFABET (robustez) sobre los de 10 años y más.",
-    "Umbral principal de pobreza educativa continua: IEA < 1 (norma fija); el umbral de mediana se "
-    "reporta para comparar con la versión anterior del paper.",
+    "Umbral principal de pobreza educativa continua: IEA < 1 (norma fija). OJO: como cada adulto aporta "
+    "min(1, años/12), la MEDIA es < 1 si y solo si AL MENOS UN adulto 25+ no completó la secundaria (no "
+    "'en promedio no completaron'). La lectura literal 'en promedio no completaron la secundaria' se reporta como "
+    "variante PE_ANIOS_PROM (años promedio de los adultos < 12). El umbral de mediana se reporta para comparar "
+    "con la versión anterior (en 4T2024 la mediana ponderada de IEA es 1 y coincide con el absoluto).",
     "Ejemplo ilustrativo: el hijo de 15 años del hogar B cursa 3.er año de secundaria sin rezago "
     "(CH14 = 2); el chico de 8 años del hogar A cursa 3.er grado (CH14 = 2).",
 ]

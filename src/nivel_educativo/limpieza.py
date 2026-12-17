@@ -49,7 +49,10 @@ def preparar_individual(ind: pd.DataFrame, reg: Registro | None = None) -> pd.Da
               if v not in ind.columns]
     if faltan:
         raise KeyError(f"Faltan variables obligatorias en la base individual: {faltan}")
-    cols = [c for c in VARS_INDIVIDUAL if c in ind.columns]
+    for c in VARS_INDIVIDUAL:            # variables opcionales ausentes en bases viejas
+        if c not in ind.columns:
+            ind[c] = np.nan
+    cols = VARS_INDIVIDUAL
     ind = _normalizar_codusu(ind[cols].copy())
     for c in cols:
         if c != "CODUSU":

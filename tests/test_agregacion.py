@@ -113,3 +113,16 @@ def test_ponderados():
     m = (1 + 2 + 3 + 20) / 8
     assert np.isclose(ponderados.desvio_pond(x, w),
                       np.sqrt((1 * (1 - m) ** 2 + (2 - m) ** 2 + (3 - m) ** 2 + 5 * (4 - m) ** 2) / 8))
+
+
+def test_iea_menor_a_uno_equivale_a_algun_adulto_sin_secundaria():
+    """Con la norma fija, media < 1 <=> mínimo < 1: IEA < 1 no es 'en promedio no completaron'."""
+    ind = pd.DataFrame([
+        _per("L", 1, 50, 1, 2, 7, 1),             # 16 años -> 1
+        _per("L", 2, 45, 2, 2, 4, 2, 4),          # 11 años -> 11/12
+    ])
+    base, _, _ = _bases(ind, _hog(["L"], [2]))
+    h = base.loc["L"]
+    assert h["PE_IEA_ABS"] == 1 and h["IEA_FIJA_MIN"] < 1
+    assert h["PE_ANIOS_PROM"] == 0          # promedio 13,5 años >= 12
+    assert h["PRIV_ADULTA"] == 0

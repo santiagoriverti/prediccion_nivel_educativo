@@ -8,27 +8,13 @@ los microdatos crudos nunca se versionan ni se exportan.
 """
 from __future__ import annotations
 
-import contextlib
 import logging
-import os
 
 import pandas as pd
 
 from . import config
 
 logging.getLogger("pyeph").setLevel(logging.WARNING)
-
-
-@contextlib.contextmanager
-def _en_directorio(ruta):
-    """pyeph guarda su caché de zips en ./pyeph/.db del directorio actual."""
-    previo = os.getcwd()
-    os.makedirs(ruta, exist_ok=True)
-    os.chdir(ruta)
-    try:
-        yield
-    finally:
-        os.chdir(previo)
 
 
 def _ruta_cache(anio: int, trimestre: int, tipo: str):
@@ -45,21 +31,27 @@ def _a_parquet_seguro(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _obtener_pyeph(anio: int, trimestre: int, tipo: str) -> pd.DataFrame | None:
+    """
+    Descarga con pyeph (que guarda el zip en su propia caché). Algunas bases viejas
+    (p. ej. 2011T3-2013T3) vienen en latin-1 y pyeph falla al leerlas como UTF-8:
+    en ese caso se lee el mismo CSV cacheado por pyeph con encoding latin-1.
+    """
     import pyeph
-    from pyeph.get.microdata import NonExistentDBError
+    from pyeph.get.microdata import MicroData, NonExistentDBError
 
-    intentos = [{}] + [{"encoding": e} for e in ("latin1", "cp1252")]
-    ultimo_error = None
-    with _en_directorio(config.DIR_CACHE):
-        for extra in intentos:
-            try:
-                return pyeph.obtener(data="eph", ano=anio, periodo=trimestre, tipo_base=tipo, **extra)
-            except NonExistentDBError:
-                return None
-            except (UnicodeDecodeError, TypeError) as e:
-                ultimo_error = e
-                continue
-    raise RuntimeError(f"No se pudo descargar EPH {tipo} {anio}T{trimestre}: {ultimo_error}")
+    try:
+        df = pyeph.obtener(data="eph", ano=anio, periodo=trimestre, tipo_base=tipo)
+        if isinstance(df, pd.DataFrame):
+            return df
+    except NonExistentDBError:
+        return None
+    except Exception:            # error de lectura (encoding): se reintenta abajo
+        pass
+    md = MicroData(year=anio, period=trimestre, freq="trimestre", base_type=tipo)
+    try:
+        return pd.read_csv(md.get_file(), low_memory=False, encoding="latin-1")
+    except NonExistentDBError:
+        return None
 
 
 def obtener_base(anio: int, trimestre: int, tipo: str, usar_cache: bool = True) -> pd.DataFrame | None:
